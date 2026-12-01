@@ -1,0 +1,714 @@
+<?xml version="1.0" encoding="utf-8"?>
+<roblox xmlns:xmime="http://www.w3.org/2005/05/xmlmime" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.roblox.com/roblox.xsd" version="4">
+<Item class="Workspace" referent="RBX1">
+<Properties>
+<string name="Name">Workspace</string>
+</Properties>
+<Item class="Part" referent="RBX2">
+<Properties>
+<string name="Name">Baseplate</string>
+<bool name="Anchored">true</bool>
+<Color3uint8 name="Color3uint8">4284193356</Color3uint8>
+<CoordinateFrame name="CFrame">
+<X>0</X><Y>-11</Y><Z>0</Z>
+<R00>1</R00><R01>0</R01><R02>0</R02>
+<R10>0</R10><R11>1</R11><R12>0</R12>
+<R20>0</R20><R21>0</R21><R22>1</R22>
+</CoordinateFrame>
+<Vector3 name="size"><X>512</X><Y>20</Y><Z>512</Z></Vector3>
+<token name="Material">1280</token>
+</Properties>
+</Item>
+<Item class="SpawnLocation" referent="RBX3">
+<Properties>
+<string name="Name">SpawnLocation</string>
+<bool name="Anchored">true</bool>
+<Color3uint8 name="Color3uint8">4286098140</Color3uint8>
+<CoordinateFrame name="CFrame">
+<X>0</X><Y>0.5</Y><Z>220</Z>
+<R00>1</R00><R01>0</R01><R02>0</R02>
+<R10>0</R10><R11>1</R11><R12>0</R12>
+<R20>0</R20><R21>0</R21><R22>1</R22>
+</CoordinateFrame>
+<Vector3 name="size"><X>12</X><Y>1</Y><Z>12</Z></Vector3>
+<bool name="Neutral">true</bool>
+<int64 name="Duration">0</int64>
+</Properties>
+</Item>
+</Item>
+<Item class="ReplicatedStorage" referent="RBX4">
+<Properties>
+<string name="Name">ReplicatedStorage</string>
+</Properties>
+<Item class="ModuleScript" referent="RBX5">
+<Properties>
+<string name="Name">BuildingConfig</string>
+<ProtectedString name="Source"><![CDATA[
+local Config = {}
+
+Config.CellSize = 12
+Config.CellsPerSide = 14
+Config.MaxPlots = 8
+Config.SoldierPrice = 50
+Config.StartMoney = 500
+Config.AttackCooldown = 30
+
+Config.Buildings = {
+	Road = {
+		Price = 25,
+		Size = Vector3.new(12, 0.4, 12),
+		Color = Color3.fromRGB(70, 70, 70),
+		Material = Enum.Material.Asphalt,
+	},
+	House = {
+		Price = 100,
+		Population = 5,
+		NeedsRoad = true,
+		Size = Vector3.new(8, 6, 8),
+		Color = Color3.fromRGB(222, 205, 160),
+		Material = Enum.Material.WoodPlanks,
+	},
+	Cafe = {
+		Price = 150,
+		Income = 5,
+		NeedsRoad = true,
+		Size = Vector3.new(9, 5, 9),
+		Color = Color3.fromRGB(235, 175, 110),
+		Material = Enum.Material.Brick,
+	},
+	Factory = {
+		Price = 400,
+		Income = 15,
+		NeedsRoad = true,
+		Size = Vector3.new(11, 8, 11),
+		Color = Color3.fromRGB(130, 132, 142),
+		Material = Enum.Material.DiamondPlate,
+	},
+	Barracks = {
+		Price = 300,
+		NeedsRoad = true,
+		Size = Vector3.new(10, 5, 10),
+		Color = Color3.fromRGB(95, 115, 95),
+		Material = Enum.Material.Concrete,
+	},
+}
+
+Config.DemolishRefund = 0.5
+
+return Config
+]]></ProtectedString>
+</Properties>
+</Item>
+<Item class="Folder" referent="RBX6">
+<Properties>
+<string name="Name">Remotes</string>
+</Properties>
+<Item class="RemoteEvent" referent="RBX7">
+<Properties>
+<string name="Name">BuildRequest</string>
+</Properties>
+</Item>
+<Item class="RemoteEvent" referent="RBX8">
+<Properties>
+<string name="Name">ArmyRequest</string>
+</Properties>
+</Item>
+<Item class="RemoteEvent" referent="RBX9">
+<Properties>
+<string name="Name">AttackRequest</string>
+</Properties>
+</Item>
+<Item class="RemoteEvent" referent="RBX10">
+<Properties>
+<string name="Name">Notify</string>
+</Properties>
+</Item>
+</Item>
+</Item>
+<Item class="ServerScriptService" referent="RBX11">
+<Properties>
+<string name="Name">ServerScriptService</string>
+</Properties>
+<Item class="Script" referent="RBX12">
+<Properties>
+<string name="Name">GameManager</string>
+<ProtectedString name="Source"><![CDATA[
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("BuildingConfig"))
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+
+local BuildRequest = Remotes:WaitForChild("BuildRequest")
+local ArmyRequest = Remotes:WaitForChild("ArmyRequest")
+local AttackRequest = Remotes:WaitForChild("AttackRequest")
+local Notify = Remotes:WaitForChild("Notify")
+
+local CELL = Config.CellSize
+local CELLS = Config.CellsPerSide
+local HALF = math.floor(CELLS / 2)
+local PLOT_WORLD = CELL * CELLS
+local PLOT_SPACING = PLOT_WORLD + 60
+
+local plots = {}
+
+local function notify(player, message)
+	Notify:FireClient(player, message)
+end
+
+local function getStat(player, name)
+	local ls = player:FindFirstChild("leaderstats")
+	if not ls then return nil end
+	return ls:FindFirstChild(name)
+end
+
+local function cellInBounds(gx, gz)
+	return gx >= -HALF and gx <= HALF - 1 and gz >= -HALF and gz <= HALF - 1
+end
+
+local function hasNeighborRoad(data, gx, gz)
+	local dirs = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
+	for _, d in ipairs(dirs) do
+		if data.cells[(gx + d[1]) .. "," .. (gz + d[2])] == "Road" then
+			return true
+		end
+	end
+	return false
+end
+
+local function createPlot(player)
+	local used = {}
+	for _, data in pairs(plots) do
+		used[data.index] = true
+	end
+	local index = nil
+	for i = 1, Config.MaxPlots do
+		if not used[i] then
+			index = i
+			break
+		end
+	end
+	if not index then
+		notify(player, "Serveur plein !")
+		return
+	end
+
+	local origin = Vector3.new((index - 1) * PLOT_SPACING, 0, 0)
+	local folder = Instance.new("Folder")
+	folder.Name = "Plot_" .. player.Name
+
+	local base = Instance.new("Part")
+	base.Name = "Base"
+	base.Anchored = true
+	base.Size = Vector3.new(PLOT_WORLD, 2, PLOT_WORLD)
+	base.Position = origin + Vector3.new(0, -1, 0)
+	base.Color = Color3.fromRGB(96, 142, 80)
+	base.Material = Enum.Material.Grass
+	base.TopSurface = Enum.SurfaceType.Smooth
+	base.Parent = folder
+
+	folder.Parent = workspace
+
+	plots[player] = {
+		index = index,
+		origin = origin,
+		folder = folder,
+		cells = {},
+		lastAttack = 0,
+	}
+
+	local leaderstats = Instance.new("Folder")
+	leaderstats.Name = "leaderstats"
+
+	local money = Instance.new("IntValue")
+	money.Name = "Money"
+	money.Value = Config.StartMoney
+	money.Parent = leaderstats
+
+	local population = Instance.new("IntValue")
+	population.Name = "Population"
+	population.Parent = leaderstats
+
+	local army = Instance.new("IntValue")
+	army.Name = "Army"
+	army.Parent = leaderstats
+
+	leaderstats.Parent = player
+end
+
+local function destroyPlot(player)
+	local data = plots[player]
+	if not data then return end
+	if data.folder then
+		data.folder:Destroy()
+	end
+	plots[player] = nil
+end
+
+local function placeBuilding(player, data, def, gx, gz, name)
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.Name = name
+	part.Size = def.Size
+	part.Color = def.Color
+	part.Material = def.Material
+	part.Position = data.origin + Vector3.new(gx * CELL, def.Size.Y / 2 + 0.2, gz * CELL)
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+
+	local billboard = Instance.new("BillboardGui")
+	billboard.Size = UDim2.new(0, 90, 0, 26)
+	billboard.StudsOffset = Vector3.new(0, def.Size.Y / 2 + 2, 0)
+	billboard.AlwaysOnTop = true
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, 0, 1, 0)
+	label.BackgroundTransparency = 1
+	label.Text = name
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextStrokeTransparency = 0.3
+	label.TextScaled = true
+	label.Font = Enum.Font.GothamBold
+	label.Parent = billboard
+
+	billboard.Parent = part
+	part.Parent = data.folder
+
+	data.cells[gx .. "," .. gz] = name
+
+	if def.Population then
+		local pop = getStat(player, "Population")
+		if pop then
+			pop.Value = pop.Value + def.Population
+		end
+	end
+end
+
+BuildRequest.OnServerEvent:Connect(function(player, name, gx, gz)
+	local data = plots[player]
+	if not data then return end
+	if type(name) ~= "string" or type(gx) ~= "number" or type(gz) ~= "number" then return end
+	if not cellInBounds(gx, gz) then return end
+
+	local key = gx .. "," .. gz
+	local money = getStat(player, "Money")
+	if not money then return end
+
+	if name == "Demolish" then
+		local existing = data.cells[key]
+		if not existing then
+			notify(player, "Rien a detruire ici.")
+			return
+		end
+		local def = Config.Buildings[existing]
+		data.cells[key] = nil
+		for _, child in ipairs(data.folder:GetChildren()) do
+			if child.Name == existing then
+				child:Destroy()
+				break
+			end
+		end
+		if def then
+			money.Value = money.Value + math.floor(def.Price * Config.DemolishRefund)
+			if def.Population then
+				local pop = getStat(player, "Population")
+				if pop then
+					pop.Value = math.max(0, pop.Value - def.Population)
+				end
+			end
+		end
+		return
+	end
+
+	local def = Config.Buildings[name]
+	if not def then return end
+	if data.cells[key] then
+		notify(player, "Cette case est deja occupee.")
+		return
+	end
+	if def.NeedsRoad and not hasNeighborRoad(data, gx, gz) then
+		notify(player, "Le batiment doit toucher une route !")
+		return
+	end
+	if money.Value < def.Price then
+		notify(player, "Pas assez d'argent (" .. def.Price .. "$).")
+		return
+	end
+
+	money.Value = money.Value - def.Price
+	placeBuilding(player, data, def, gx, gz, name)
+end)
+
+ArmyRequest.OnServerEvent:Connect(function(player, count)
+	local data = plots[player]
+	if not data then return end
+	count = math.floor(tonumber(count) or 0)
+	if count < 1 or count > 200 then return end
+
+	local hasBarracks = false
+	for _, buildingName in pairs(data.cells) do
+		if buildingName == "Barracks" then
+			hasBarracks = true
+			break
+		end
+	end
+	if not hasBarracks then
+		notify(player, "Construis d'abord une Caserne !")
+		return
+	end
+
+	local money = getStat(player, "Money")
+	local army = getStat(player, "Army")
+	if not money or not army then return end
+
+	local cost = count * Config.SoldierPrice
+	if money.Value < cost then
+		notify(player, "Pas assez d'argent (" .. cost .. "$).")
+		return
+	end
+
+	money.Value = money.Value - cost
+	army.Value = army.Value + count
+	notify(player, count .. " soldats recrutes !")
+end)
+
+AttackRequest.OnServerEvent:Connect(function(player, targetName)
+	local data = plots[player]
+	if not data then return end
+	if type(targetName) ~= "string" then return end
+
+	if os.clock() - data.lastAttack < Config.AttackCooldown then
+		notify(player, "Attaque en recharge : attendez " .. math.ceil(Config.AttackCooldown - (os.clock() - data.lastAttack)) .. "s.")
+		return
+	end
+
+	local target = Players:FindFirstChild(targetName)
+	local targetData = target and plots[target]
+	if not targetData then return end
+	if target == player then return end
+
+	local army = getStat(player, "Army")
+	local targetArmy = getStat(target, "Army")
+	local targetPop = getStat(target, "Population")
+	if not army or not targetArmy or not targetPop then return end
+	if army.Value < 1 then
+		notify(player, "Tu n'as aucune armee ! Recrute des soldats.")
+		return
+	end
+
+	data.lastAttack = os.clock()
+
+	local myPower = army.Value * 10
+	local theirPower = targetArmy.Value * 10 + targetPop.Value * 2
+
+	if myPower > theirPower then
+		local targetMoney = getStat(target, "Money")
+		local stolen = targetMoney and math.floor(targetMoney.Value * 0.25) or 0
+		if targetMoney then
+			targetMoney.Value = targetMoney.Value - stolen
+		end
+		local myMoney = getStat(player, "Money")
+		if myMoney then
+			myMoney.Value = myMoney.Value + stolen
+		end
+		targetArmy.Value = 0
+
+		local destroyed = 0
+		for key, buildingName in pairs(targetData.cells) do
+			if destroyed >= 3 then break end
+			if buildingName ~= "Road" then
+				targetData.cells[key] = nil
+				for _, child in ipairs(targetData.folder:GetChildren()) do
+					if child.Name == buildingName then
+						child:Destroy()
+						break
+					end
+				end
+				destroyed = destroyed + 1
+			end
+		end
+
+		notify(player, "VICTOIRE ! Tu as pille " .. stolen .. "$ a " .. targetName .. ".")
+		notify(target, player.Name .. " a attaqué ta ville ! Tu perds ton armee et " .. stolen .. "$.")
+	else
+		army.Value = math.floor(army.Value / 2)
+		notify(player, "DEFAITE... Ton armee a ete aneantie par " .. targetName .. ".")
+		notify(target, "Tu as repousse l'attaque de " .. player.Name .. " !")
+	end
+end)
+
+Players.PlayerAdded:Connect(createPlot)
+Players.PlayerRemoving:Connect(destroyPlot)
+
+for _, player in ipairs(Players:GetPlayers()) do
+	createPlot(player)
+end
+
+task.spawn(function()
+	while true do
+		task.wait(2)
+		for player, data in pairs(plots) do
+			local income = 0
+			for key, buildingName in pairs(data.cells) do
+				local def = Config.Buildings[buildingName]
+				if def and def.Income then
+					local gx, gz = key:match("^(-?%d+),(-?%d+)$")
+					gx = tonumber(gx)
+					gz = tonumber(gz)
+					if gx and gz and (not def.NeedsRoad or hasNeighborRoad(data, gx, gz)) then
+						income = income + def.Income
+					end
+				end
+			end
+			local money = getStat(player, "Money")
+			if money and income > 0 then
+				money.Value = money.Value + income
+			end
+		end
+	end
+end)
+]]></ProtectedString>
+</Properties>
+</Item>
+</Item>
+<Item class="StarterPlayer" referent="RBX13">
+<Properties>
+<string name="Name">StarterPlayer</string>
+</Properties>
+<Item class="StarterPlayerScripts" referent="RBX14">
+<Properties>
+<string name="Name">StarterPlayerScripts</string>
+</Properties>
+<Item class="LocalScript" referent="RBX15">
+<Properties>
+<string name="Name">ClientMain</string>
+<ProtectedString name="Source"><![CDATA[
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Config = require(ReplicatedStorage:WaitForChild("BuildingConfig"))
+local Remotes = ReplicatedStorage:WaitForChild("Remotes")
+
+local BuildRequest = Remotes:WaitForChild("BuildRequest")
+local ArmyRequest = Remotes:WaitForChild("ArmyRequest")
+local AttackRequest = Remotes:WaitForChild("AttackRequest")
+local Notify = Remotes:WaitForChild("Notify")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+
+local buildMode = nil
+local selectedButton = nil
+
+local playerGui = player:WaitForChild("PlayerGui")
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "MiniCityUI"
+gui.ResetOnSpawn = false
+gui.Parent = playerGui
+
+local function makeLabel(parent, text, size, position)
+	local label = Instance.new("TextLabel")
+	label.Size = size
+	label.Position = position
+	label.BackgroundTransparency = 1
+	label.Text = text
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextStrokeTransparency = 0.4
+	label.TextScaled = true
+	label.Font = Enum.Font.GothamBold
+	label.Parent = parent
+	return label
+end
+
+local function makeButton(parent, text, size, position, color)
+	local button = Instance.new("TextButton")
+	button.Size = size
+	button.Position = position
+	button.Text = text
+	button.TextColor3 = Color3.new(1, 1, 1)
+	button.TextScaled = true
+	button.Font = Enum.Font.GothamBold
+	button.BackgroundColor3 = color
+	button.BorderSizePixel = 0
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = button
+	button.Parent = parent
+	return button
+end
+
+local topBar = Instance.new("Frame")
+topBar.Size = UDim2.new(0.5, 0, 0, 34)
+topBar.Position = UDim2.new(0.25, 0, 0, 4)
+topBar.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
+topBar.BackgroundTransparency = 0.25
+topBar.BorderSizePixel = 0
+topBar.Parent = gui
+local topCorner = Instance.new("UICorner")
+topCorner.CornerRadius = UDim.new(0, 8)
+topCorner.Parent = topBar
+
+local infoLabel = makeLabel(topBar, "Choisis un batiment en bas, puis clique sur TA parcelle.", UDim2.new(1, -10, 1, 0), UDim2.new(0, 5, 0, 0))
+
+local notifyLabel = makeLabel(gui, "", UDim2.new(0.6, 0, 0, 30), UDim2.new(0.2, 0, 0, 44))
+
+Notify.OnClientEvent:Connect(function(message)
+	notifyLabel.Text = tostring(message)
+	task.delay(3, function()
+		if notifyLabel.Text == tostring(message) then
+			notifyLabel.Text = ""
+		end
+	end)
+end)
+
+local buildBar = Instance.new("Frame")
+buildBar.Size = UDim2.new(1, -20, 0, 64)
+buildBar.Position = UDim2.new(0, 10, 1, -74)
+buildBar.BackgroundTransparency = 1
+buildBar.Parent = gui
+
+local layout = Instance.new("UIListLayout")
+layout.FillDirection = Enum.FillDirection.Horizontal
+layout.Padding = UDim.new(0, 8)
+layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+layout.VerticalAlignment = Enum.VerticalAlignment.Center
+layout.Parent = buildBar
+
+local buildingNames = { "Road", "House", "Cafe", "Factory", "Barracks", "Demolish" }
+local buttonColors = {
+	Road = Color3.fromRGB(70, 70, 70),
+	House = Color3.fromRGB(160, 130, 80),
+	Cafe = Color3.fromRGB(200, 120, 60),
+	Factory = Color3.fromRGB(90, 95, 110),
+	Barracks = Color3.fromRGB(70, 100, 70),
+	Demolish = Color3.fromRGB(160, 60, 60),
+}
+
+for _, name in ipairs(buildingNames) do
+	local def = Config.Buildings[name]
+	local priceText = ""
+	if def then
+		priceText = " (" .. def.Price .. "$)"
+	elseif name == "Demolish" then
+		priceText = " (+50%)"
+	end
+	local button = makeButton(buildBar, name .. priceText, UDim2.new(0, 120, 0, 56), UDim2.new(0, 0, 0, 0), buttonColors[name])
+	button.MouseButton1Click:Connect(function()
+		if buildMode == name then
+			buildMode = nil
+			button.BackgroundColor3 = buttonColors[name]
+			infoLabel.Text = "Choisis un batiment en bas, puis clique sur TA parcelle."
+		else
+			buildMode = name
+			if selectedButton then
+				selectedButton.BackgroundColor3 = buttonColors[selectedButton:GetAttribute("BuildingName")]
+			end
+			selectedButton = button
+			button:SetAttribute("BuildingName", name)
+			button.BackgroundColor3 = Color3.fromRGB(255, 220, 90)
+			if name == "Demolish" then
+				infoLabel.Text = "Clique sur un batiment pour le detruire (rembourse la moitie)."
+			else
+				infoLabel.Text = "Clique sur TA parcelle pour construire : " .. name
+			end
+		end
+	end)
+end
+
+local sidePanel = Instance.new("Frame")
+sidePanel.Size = UDim2.new(0, 190, 0, 300)
+sidePanel.Position = UDim2.new(1, -200, 0.25, 0)
+sidePanel.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
+sidePanel.BackgroundTransparency = 0.25
+sidePanel.BorderSizePixel = 0
+sidePanel.Parent = gui
+local sideCorner = Instance.new("UICorner")
+sideCorner.CornerRadius = UDim.new(0, 8)
+sideCorner.Parent = sidePanel
+
+makeLabel(sidePanel, "MILITAIRE", UDim2.new(1, -10, 0, 26), UDim2.new(0, 5, 0, 4))
+
+local recruit10 = makeButton(sidePanel, "Recruter 10 soldats (" .. (Config.SoldierPrice * 10) .. "$)", UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 0, 34), Color3.fromRGB(70, 100, 150))
+local recruit50 = makeButton(sidePanel, "Recruter 50 soldats (" .. (Config.SoldierPrice * 50) .. "$)", UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 0, 78), Color3.fromRGB(70, 100, 150))
+
+recruit10.MouseButton1Click:Connect(function()
+	ArmyRequest:FireServer(10)
+end)
+recruit50.MouseButton1Click:Connect(function()
+	ArmyRequest:FireServer(50)
+end)
+
+makeLabel(sidePanel, "ATTAQUER", UDim2.new(1, -10, 0, 24), UDim2.new(0, 5, 0, 122))
+
+local playerList = Instance.new("ScrollingFrame")
+playerList.Size = UDim2.new(1, -16, 0, 130)
+playerList.Position = UDim2.new(0, 8, 0, 148)
+playerList.BackgroundTransparency = 1
+playerList.BorderSizePixel = 0
+playerList.CanvasSize = UDim2.new(0, 0, 0, 0)
+playerList.ScrollBarThickness = 4
+playerList.Parent = sidePanel
+
+local listLayout = Instance.new("UIListLayout")
+listLayout.Padding = UDim.new(0, 6)
+listLayout.Parent = playerList
+
+local function refreshPlayerList()
+	for _, child in ipairs(playerList:GetChildren()) do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= player then
+			local row = makeButton(playerList, "Attaquer " .. other.Name, UDim2.new(1, -6, 0, 32), UDim2.new(0, 0, 0, 0), Color3.fromRGB(150, 60, 60))
+			row.MouseButton1Click:Connect(function()
+				AttackRequest:FireServer(other.Name)
+			end)
+		end
+	end
+end
+
+Players.PlayerAdded:Connect(refreshPlayerList)
+Players.PlayerRemoving:Connect(refreshPlayerList)
+refreshPlayerList()
+
+UserInputService.InputBegan:Connect(function(input, processed)
+	if processed then return end
+	if not buildMode then return end
+	if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+		return
+	end
+
+	local mouseLocation = UserInputService:GetMouseLocation()
+	local ray = camera:ViewportPointToRay(mouseLocation.X, mouseLocation.Y)
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { player.Character, gui }
+
+	local result = workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
+	if not result then return end
+
+	local folder = result.Instance:FindFirstAncestorOfClass("Folder")
+	if not folder or folder.Name ~= "Plot_" .. player.Name then
+		return
+	end
+
+	local base = folder:FindFirstChild("Base")
+	if not base then return end
+
+	local relative = result.Position - base.Position
+	local gx = math.floor(relative.X / Config.CellSize + 0.5)
+	local gz = math.floor(relative.Z / Config.CellSize + 0.5)
+
+	BuildRequest:FireServer(buildMode, gx, gz)
+end)
+]]></ProtectedString>
+</Properties>
+</Item>
+</Item>
+</Item>
+</roblox>

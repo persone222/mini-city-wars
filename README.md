@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v3
+# Mini City Wars (Roblox) — v4
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -9,6 +9,13 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 2. Ouvre **Roblox Studio**
 3. Menu **File > Open from File...** et selectionne `MiniCityWars.rbxlx`
 4. **F5** pour tester en solo, ou **File > Publish to Roblox** pour jouer a plusieurs
+
+## Nouveautes v4
+
+- **Systeme d'ALLIANCES** : propose une alliance a un autre joueur (panneau ALLIANCES), accepte ou romps-la.
+  Les allies ne peuvent plus s'attaquer entre eux.
+- **Effets visuels** : fumee qui sort des usines, lumiere jaune sur les centrales, gyrophare rouge sur les tours de defense
+- **Effets sonores** : son de construction, son de victoire, son de defaite (sons integres Roblox, aucun upload necessaire)
 
 ## Nouveautes v3
 

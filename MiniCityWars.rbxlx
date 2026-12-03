@@ -267,13 +267,23 @@ return Config
 <string name="Name">LeaderboardUpdate</string>
 </Properties>
 </Item>
+<Item class="RemoteEvent" referent="RBX16">
+<Properties>
+<string name="Name">AllianceRequest</string>
+</Properties>
+</Item>
+<Item class="RemoteEvent" referent="RBX17">
+<Properties>
+<string name="Name">AllianceUpdate</string>
+</Properties>
 </Item>
 </Item>
-<Item class="ServerScriptService" referent="RBX16">
+</Item>
+<Item class="ServerScriptService" referent="RBX18">
 <Properties>
 <string name="Name">ServerScriptService</string>
 </Properties>
-<Item class="Script" referent="RBX17">
+<Item class="Script" referent="RBX19">
 <Properties>
 <string name="Name">GameManager</string>
 <ProtectedString name="Source"><![CDATA[
@@ -291,6 +301,8 @@ local ResearchRequest = Remotes:WaitForChild("ResearchRequest")
 local AttackRequest = Remotes:WaitForChild("AttackRequest")
 local AdminRequest = Remotes:WaitForChild("AdminRequest")
 local CodeRequest = Remotes:WaitForChild("CodeRequest")
+local AllianceRequest = Remotes:WaitForChild("AllianceRequest")
+local AllianceUpdate = Remotes:WaitForChild("AllianceUpdate")
 local Notify = Remotes:WaitForChild("Notify")
 local EventUpdate = Remotes:WaitForChild("EventUpdate")
 local LeaderboardUpdate = Remotes:WaitForChild("LeaderboardUpdate")
@@ -307,6 +319,15 @@ local PLOT_WORLD = CELL * CELLS
 local PLOT_SPACING = PLOT_WORLD + 60
 
 local plots = {}
+local proposals = {}
+
+local function alliesList(data)
+	local list = {}
+	for _, name in pairs(data.allies) do
+		table.insert(list, name)
+	end
+	return list
+end
 
 local function notify(player, message)
 	Notify:FireClient(player, message)
@@ -460,6 +481,7 @@ local function createPlot(player)
 		lastAttack = 0,
 		fairUntil = 0,
 		usedCodes = {},
+		allies = {},
 	}
 
 	local leaderstats = Instance.new("Folder")
@@ -510,6 +532,17 @@ local function destroyPlot(player)
 	local data = plots[player]
 	if not data then return end
 	saveData(player, data)
+	proposals[player] = nil
+	for other, otherData in pairs(plots) do
+		if otherData.allies[player.UserId] then
+			otherData.allies[player.UserId] = nil
+			AllianceUpdate:FireClient(other, "State", alliesList(otherData), nil)
+		end
+		local pending = proposals[other]
+		if pending and pending.From == player then
+			proposals[other] = nil
+		end
+	end
 	if data.folder then
 		data.folder:Destroy()
 	end
@@ -648,11 +681,21 @@ Builders.Factory = function(pos)
 		Name = "Roof", Size = V(11.6, 0.7, 11.6), Position = pos + V(0, 7.55, 0),
 		Color = C(90, 92, 100), Material = Enum.Material.Metal, Parent = model,
 	})
-	newPart({
+	local chimney = newPart({
 		Shape = Enum.PartType.Cylinder, Size = V(6, 2, 2),
 		CFrame = CFrame.new(pos + V(4, 6.5, 4)) * CFrame.Angles(0, 0, math.rad(90)),
 		Color = C(105, 105, 110), Material = Enum.Material.Concrete, Parent = model,
 	})
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Color = ColorSequence.new(C(150, 150, 150))
+	smoke.Transparency = NumberSequence.new(0.4)
+	smoke.Size = NumberSequence.new(1.6)
+	smoke.Lifetime = NumberRange.new(1.5, 2.5)
+	smoke.Rate = 6
+	smoke.Speed = NumberRange.new(1, 2)
+	smoke.SpreadAngle = Vector2.new(15, 15)
+	smoke.EmissionDirection = Enum.NormalId.Top
+	smoke.Parent = chimney
 	return model
 end
 
@@ -668,10 +711,15 @@ Builders.PowerPlant = function(pos)
 		CFrame = CFrame.new(pos + V(-3.2, 4.7, -3.2)) * CFrame.Angles(0, 0, math.rad(90)),
 		Color = C(190, 195, 200), Material = Enum.Material.SmoothPlastic, Parent = model,
 	})
-	newPart({
+	local lamp = newPart({
 		Size = V(3, 2, 0.3), Position = pos + V(0, 1.6, 5.05),
 		Color = C(240, 200, 60), Material = Enum.Material.Neon, CanCollide = false, Parent = model,
 	})
+	local glow = Instance.new("PointLight")
+	glow.Color = C(255, 220, 120)
+	glow.Range = 14
+	glow.Brightness = 2
+	glow.Parent = lamp
 	return model
 end
 
@@ -795,10 +843,15 @@ Builders.DefenseTower = function(pos)
 		Name = "Main", Size = V(3, 9, 3), Position = pos + V(0, 5.2, 0),
 		Color = C(120, 125, 120), Material = Enum.Material.Concrete, Parent = model,
 	})
-	newPart({
+	local platform = newPart({
 		Name = "Platform", Size = V(5, 1, 5), Position = pos + V(0, 10.2, 0),
 		Color = C(90, 95, 90), Material = Enum.Material.Metal, Parent = model,
 	})
+	local beacon = Instance.new("PointLight")
+	beacon.Color = C(255, 80, 80)
+	beacon.Range = 12
+	beacon.Brightness = 2
+	beacon.Parent = platform
 	newPart({
 		Shape = Enum.PartType.Cylinder, Size = V(3, 0.6, 0.6),
 		CFrame = CFrame.new(pos + V(0, 10.9, 2)) * CFrame.Angles(0, math.rad(90), 0),
@@ -1008,6 +1061,50 @@ CodeRequest.OnServerEvent:Connect(function(player, code)
 	notify(player, "Code accepte : " .. table.concat(parts, ", ") .. " !")
 end)
 
+AllianceRequest.OnServerEvent:Connect(function(player, action, targetName)
+	local data = plots[player]
+	if not data then return end
+	if type(action) ~= "string" or type(targetName) ~= "string" then return end
+	local target = Players:FindFirstChild(targetName)
+	local targetData = target and plots[target]
+	if not targetData or target == player then return end
+
+	if action == "Propose" then
+		if data.allies[target.UserId] then
+			notify(player, "Vous etes deja allies !")
+			return
+		end
+		proposals[target] = { From = player, Name = player.Name }
+		AllianceUpdate:FireClient(target, "Proposal", player.Name)
+		notify(target, player.Name .. " te propose une alliance ! (panneau ALLIANCES)")
+		notify(player, "Proposition d'alliance envoyee a " .. targetName .. ".")
+	elseif action == "Accept" then
+		local pending = proposals[player]
+		if not pending or pending.Name ~= targetName then
+			notify(player, "Aucune proposition d'alliance de " .. targetName .. ".")
+			return
+		end
+		proposals[player] = nil
+		data.allies[target.UserId] = target.Name
+		targetData.allies[player.UserId] = player.Name
+		AllianceUpdate:FireClient(player, "State", alliesList(data), nil)
+		AllianceUpdate:FireClient(target, "State", alliesList(targetData), nil)
+		notify(player, "Alliance formee avec " .. targetName .. " ! Vous ne pouvez plus vous attaquer.")
+		notify(target, "Alliance formee avec " .. player.Name .. " ! Vous ne pouvez plus vous attaquer.")
+	elseif action == "Break" then
+		if not data.allies[target.UserId] then
+			notify(player, "Vous n'etes pas allies.")
+			return
+		end
+		data.allies[target.UserId] = nil
+		targetData.allies[player.UserId] = nil
+		AllianceUpdate:FireClient(player, "State", alliesList(data), nil)
+		AllianceUpdate:FireClient(target, "State", alliesList(targetData), nil)
+		notify(player, "Alliance rompue avec " .. targetName .. ".")
+		notify(target, player.Name .. " a rompu votre alliance !")
+	end
+end)
+
 AttackRequest.OnServerEvent:Connect(function(player, targetName)
 	local data = plots[player]
 	if not data then return end
@@ -1023,6 +1120,10 @@ AttackRequest.OnServerEvent:Connect(function(player, targetName)
 	local targetData = target and plots[target]
 	if not targetData then return end
 	if target == player then return end
+	if data.allies[target.UserId] then
+		notify(player, "Vous etes allies avec " .. targetName .. " ! Rompez l'alliance d'abord.")
+		return
+	end
 
 	local army = getStat(player, "Soldier")
 	if not army then return end
@@ -1300,15 +1401,15 @@ end)
 </Properties>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX18">
+<Item class="StarterPlayer" referent="RBX20">
 <Properties>
 <string name="Name">StarterPlayer</string>
 </Properties>
-<Item class="StarterPlayerScripts" referent="RBX19">
+<Item class="StarterPlayerScripts" referent="RBX21">
 <Properties>
 <string name="Name">StarterPlayerScripts</string>
 </Properties>
-<Item class="LocalScript" referent="RBX20">
+<Item class="LocalScript" referent="RBX22">
 <Properties>
 <string name="Name">ClientMain</string>
 <ProtectedString name="Source"><![CDATA[
@@ -1326,6 +1427,8 @@ local ResearchRequest = Remotes:WaitForChild("ResearchRequest")
 local AttackRequest = Remotes:WaitForChild("AttackRequest")
 local AdminRequest = Remotes:WaitForChild("AdminRequest")
 local CodeRequest = Remotes:WaitForChild("CodeRequest")
+local AllianceRequest = Remotes:WaitForChild("AllianceRequest")
+local AllianceUpdate = Remotes:WaitForChild("AllianceUpdate")
 local Notify = Remotes:WaitForChild("Notify")
 local EventUpdate = Remotes:WaitForChild("EventUpdate")
 local LeaderboardUpdate = Remotes:WaitForChild("LeaderboardUpdate")
@@ -1391,6 +1494,19 @@ local function makePanel(parent, size, position)
 	corner.Parent = frame
 	frame.Parent = parent
 	return frame
+end
+
+local function playSound(soundId)
+	local sound = Instance.new("Sound")
+	sound.SoundId = soundId
+	sound.Volume = 0.5
+	sound.Parent = gui
+	sound:Play()
+	task.delay(5, function()
+		if sound.Parent then
+			sound:Destroy()
+		end
+	end)
 end
 
 local hudNames = {
@@ -1472,7 +1588,15 @@ local notifyLabel = makeLabel(gui, "", UDim2.new(0.6, 0, 0, 26), UDim2.new(0.2, 
 })
 
 Notify.OnClientEvent:Connect(function(message)
-	notifyLabel.Text = tostring(message)
+	local text = tostring(message)
+	notifyLabel.Text = text
+	if text:find("VICTOIRE") then
+		playSound("rbxasset://sounds/victory.wav")
+	elseif text:find("DEFAITE") then
+		playSound("rbxasset://sounds/uuhhh.mp3")
+	else
+		playSound("rbxasset://sounds/button.wav")
+	end
 	task.delay(3, function()
 		if notifyLabel.Text == tostring(message) then
 			notifyLabel.Text = ""
@@ -1583,6 +1707,7 @@ buyButton.MouseButton1Click:Connect(function()
 	else
 		buildMode = selectedName
 		infoLabel.Text = "Clique sur TA parcelle pour construire : " .. selectedName .. " (cliques repetes = construction en serie)"
+		playSound("rbxasset://sounds/electronicpingshort.wav")
 	end
 	refreshCardColors()
 end)
@@ -1682,6 +1807,85 @@ end
 Players.PlayerAdded:Connect(refreshPlayerList)
 Players.PlayerRemoving:Connect(refreshPlayerList)
 refreshPlayerList()
+
+local alliancePanel = makePanel(gui, UDim2.new(0, 190, 0, 250), UDim2.new(1, -400, 0.5, -330))
+makeLabel(alliancePanel, "ALLIANCES", UDim2.new(1, -10, 0, 22), UDim2.new(0, 5, 0, 4), {
+	TextColor3 = Color3.fromRGB(170, 220, 255),
+})
+
+local allianceListFrame = Instance.new("ScrollingFrame")
+allianceListFrame.Size = UDim2.new(1, -16, 1, -32)
+allianceListFrame.Position = UDim2.new(0, 8, 0, 28)
+allianceListFrame.BackgroundTransparency = 1
+allianceListFrame.BorderSizePixel = 0
+allianceListFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+allianceListFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
+allianceListFrame.ScrollBarThickness = 4
+allianceListFrame.Parent = alliancePanel
+
+local allianceLayout = Instance.new("UIListLayout")
+allianceLayout.Padding = UDim.new(0, 6)
+allianceLayout.Parent = allianceListFrame
+
+local alliesByName = {}
+local proposalFrom = nil
+
+local function refreshAlliancePanel()
+	for _, child in ipairs(allianceListFrame:GetChildren()) do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= player then
+			local text, color, action
+			if alliesByName[other.Name] then
+				text = "Allie : " .. other.Name .. " (rompre)"
+				color = Color3.fromRGB(60, 130, 70)
+				action = "Break"
+			elseif proposalFrom == other.Name then
+				text = "Accepter alliance : " .. other.Name
+				color = Color3.fromRGB(190, 160, 40)
+				action = "Accept"
+			else
+				text = "Proposer alliance : " .. other.Name
+				color = Color3.fromRGB(70, 100, 150)
+				action = "Propose"
+			end
+			local row = makeButton(allianceListFrame, text, UDim2.new(1, -6, 0, 28), UDim2.new(0, 0, 0, 0), color)
+			row.TextScaled = false
+			row.TextSize = 13
+			row.MouseButton1Click:Connect(function()
+				AllianceRequest:FireServer(action, other.Name)
+			end)
+		end
+	end
+end
+
+AllianceUpdate.OnClientEvent:Connect(function(kind, allyNames, fromName)
+	if kind == "Proposal" then
+		proposalFrom = tostring(fromName)
+	elseif kind == "State" then
+		alliesByName = {}
+		for _, name in ipairs(allyNames or {}) do
+			alliesByName[name] = true
+		end
+		if alliesByName[proposalFrom] then
+			proposalFrom = nil
+		end
+	end
+	refreshAlliancePanel()
+end)
+
+Players.PlayerAdded:Connect(refreshAlliancePanel)
+Players.PlayerRemoving:Connect(function(leaving)
+	alliesByName[leaving.Name] = nil
+	if proposalFrom == leaving.Name then
+		proposalFrom = nil
+	end
+	refreshAlliancePanel()
+end)
+refreshAlliancePanel()
 
 local function clientIsAdmin()
 	if RunService:IsStudio() then

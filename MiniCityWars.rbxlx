@@ -48,7 +48,7 @@ local Config = {}
 
 Config.CellSize = 12
 Config.CellsPerSide = 14
-Config.MaxPlots = 8
+Config.MaxPlots = 10
 Config.StartMoney = 750
 Config.AttackCooldown = 45
 Config.ResearchCycle = 5
@@ -356,6 +356,7 @@ Config.Bots = {
 	{ Name = "Village tranquille", Personality = "Batisseur", GrowInterval = 12, RaidInterval = 240, PowerMult = 0.6, StartBuildings = 6 },
 	{ Name = "Cite marchande", Personality = "Commercant", GrowInterval = 15, RaidInterval = 200, PowerMult = 1.0, StartBuildings = 8 },
 	{ Name = "Empire rouge", Personality = "Agressif", GrowInterval = 18, RaidInterval = 70, PowerMult = 1.6, StartBuildings = 10 },
+	{ Name = "MEGACITE", Personality = "Boss", GrowInterval = 30, RaidInterval = 150, PowerMult = 4.0, StartBuildings = 16 },
 }
 
 Config.Upgrades = {
@@ -364,6 +365,18 @@ Config.Upgrades = {
 		BaseCost = 3,
 		CostStep = 3,
 		Desc = "+8% revenus / niveau",
+	},
+	Fortification = {
+		MaxLevel = 5,
+		BaseCost = 4,
+		CostStep = 4,
+		Desc = "+5% defense / niveau",
+	},
+	Urbanisme = {
+		MaxLevel = 5,
+		BaseCost = 4,
+		CostStep = 4,
+		Desc = "+2% revenus / niveau",
 	},
 	ArmyPower = {
 		MaxLevel = 5,
@@ -424,7 +437,19 @@ Config.Events = {
 	"TradeFair",
 	"RaiderAttack",
 	"AnonymousGift",
+	"ZombieWave",
+	"AlienInvasion",
+	"GangLeader",
 }
+
+Config.LotteryInterval = 600
+Config.LotteryReward = 2500
+Config.ChestInterval = 90
+Config.ChestReward = 500
+Config.PrestigePrice = 100000
+Config.GuildPrice = 5000
+Config.PayTaxRate = 0.10
+Config.ReinforcePrice = 2000
 
 Config.EventInterval = 150
 
@@ -727,6 +752,29 @@ local function countActivatedSum(player, data, statName)
 	return total
 end
 
+local function cityLevel(player, data)
+	local count = 0
+	for _ in pairs(data.cells) do
+		count = count + 1
+	end
+	return 1 + math.floor(count / 10) + (data.prestige or 0) * 2
+end
+
+local function gradeFromPower(power)
+	if power >= 500000 then
+		return "Marechal"
+	elseif power >= 100000 then
+		return "General"
+	elseif power >= 20000 then
+		return "Colonel"
+	elseif power >= 5000 then
+		return "Capitaine"
+	elseif power >= 1000 then
+		return "Soldat"
+	end
+	return "Recrue"
+end
+
 local function armyPower(player, data)
 	local multiplier = 1 + 0.10 * (data.upgrades.ArmyPower or 0)
 	local generals = getStat(player, "General")
@@ -746,6 +794,10 @@ local function defensePower(player, data)
 	local towers = countActivated(player, data, "Defense")
 	local pop = getStat(player, "Population")
 	local base = towers * (Config.Buildings.DefenseTower.Defense or 0) + armyPower(player, data) + (pop and pop.Value or 0) * 2
+	base = base * (1 + 0.05 * (data.upgrades.Fortification or 0))
+	if data.reinforceUntil and os.clock() < data.reinforceUntil then
+		base = base + 1000
+	end
 	return base * weatherDefenseMult
 end
 
@@ -789,6 +841,8 @@ local function saveData(player, data)
 		Energy = 0,
 		Ammo = data.ammo or 0,
 		Debt = data.debt or 0,
+		Prestige = data.prestige or 0,
+		Guild = data.guild or "",
 	}
 	for _, resName in ipairs({ "Wood", "Food", "Energy" }) do
 		local resStat = getStat(player, resName)
@@ -837,8 +891,20 @@ local function createPlot(player)
 	base.Anchored = true
 	base.Size = Vector3.new(PLOT_WORLD, 2, PLOT_WORLD)
 	base.Position = origin + Vector3.new(0, -1, 0)
-	base.Color = Color3.fromRGB(96, 142, 80)
-	base.Material = Enum.Material.Grass
+	local biome = (index - 1) % 4
+	if biome == 0 then
+		base.Color = Color3.fromRGB(96, 142, 80)
+		base.Material = Enum.Material.Grass
+	elseif biome == 1 then
+		base.Color = Color3.fromRGB(216, 190, 130)
+		base.Material = Enum.Material.Sand
+	elseif biome == 2 then
+		base.Color = Color3.fromRGB(235, 240, 245)
+		base.Material = Enum.Material.Snow
+	else
+		base.Color = Color3.fromRGB(210, 190, 140)
+		base.Material = Enum.Material.Sand
+	end
 	base.TopSurface = Enum.SurfaceType.Smooth
 	base.Parent = folder
 
@@ -865,6 +931,10 @@ local function createPlot(player)
 		dailyStreak = 0,
 		tributeUntil = 0,
 		tributeTo = nil,
+		prestige = (saved and saved.Prestige) or 0,
+		guild = (saved and saved.Guild) or nil,
+		reinforceUntil = 0,
+		reinforcedBy = nil,
 	}
 
 	local leaderstats = Instance.new("Folder")
@@ -1569,6 +1639,12 @@ BuildRequest.OnServerEvent:Connect(function(player, name, gx, gz)
 		removeBuilding(data, key, existing)
 		if def then
 			money.Value = money.Value + math.floor(def.Price * Config.DemolishRefund)
+			if def.CostWood then
+				local wood = getStat(player, "Wood")
+				if wood then
+					wood.Value = wood.Value + math.floor(def.CostWood * 0.25)
+				end
+			end
 			if def.Population then
 				local pop = getStat(player, "Population")
 				if pop then
@@ -1847,7 +1923,9 @@ MissionClaim.OnServerEvent:Connect(function(player, index)
 	sendMissions(player, data)
 end)
 
-EconomyRequest.OnServerEvent:Connect(function(player, cmd, value)
+local guilds = {}
+
+EconomyRequest.OnServerEvent:Connect(function(player, cmd, value, extra)
 	local data = plots[player]
 	if not data or type(cmd) ~= "string" then return end
 	local money = getStat(player, "Money")
@@ -1917,6 +1995,162 @@ EconomyRequest.OnServerEvent:Connect(function(player, cmd, value)
 			money.Value = math.max(0, money.Value - 300)
 			notify(player, "ARNAQUE ! Le marchand a disparu avec ton argent... (-300$)")
 		end
+	elseif cmd == "Casino" then
+		local bet = math.floor(tonumber(value) or 0)
+		if bet < 100 then bet = 100 end
+		if bet > 10000 then bet = 10000 end
+		if money.Value < bet then
+			notify(player, "Il te faut " .. bet .. "$ pour parier !")
+			return
+		end
+		local roll = math.random(1, 100)
+		if roll <= 47 then
+			money.Value = money.Value + bet
+			notify(player, "CASINO : GAGNE ! +" .. bet .. "$ !")
+		elseif roll <= 52 then
+			money.Value = money.Value + bet * 5
+			notify(player, "JACKPOT !!! +" .. bet * 5 .. "$ !!!")
+		else
+			money.Value = money.Value - bet
+			notify(player, "CASINO : perdu... -" .. bet .. "$. Retente ta chance !")
+		end
+	elseif cmd == "GuildCreate" then
+		local name = tostring(value or "")
+		if #name < 3 or #name > 16 then
+			notify(player, "Nom de guilde : entre 3 et 16 caracteres.")
+			return
+		end
+		if data.guild then
+			notify(player, "Tu es deja dans la guilde " .. data.guild .. " !")
+			return
+		end
+		if guilds[name] then
+			notify(player, "Ce nom de guilde existe deja !")
+			return
+		end
+		if money.Value < (Config.GuildPrice or 5000) then
+			notify(player, "Fonder une guilde coute " .. (Config.GuildPrice or 5000) .. "$ !")
+			return
+		end
+		money.Value = money.Value - (Config.GuildPrice or 5000)
+		guilds[name] = { Members = { player.Name } }
+		data.guild = name
+		notify(player, "Guilde [" .. name .. "] fondee ! Les autres joueurs peuvent la rejoindre.")
+	elseif cmd == "GuildJoin" then
+		local name = tostring(value or "")
+		if data.guild then
+			notify(player, "Tu es deja dans la guilde " .. data.guild .. " ! Quitte-la d'abord.")
+			return
+		end
+		if not guilds[name] then
+			notify(player, "Cette guilde n'existe pas !")
+			return
+		end
+		data.guild = name
+		table.insert(guilds[name].Members, player.Name)
+		notify(player, "Bienvenue dans la guilde [" .. name .. "] !")
+	elseif cmd == "GuildLeave" then
+		if not data.guild then
+			notify(player, "Tu n'es dans aucune guilde !")
+			return
+		end
+		local g = guilds[data.guild]
+		if g then
+			for i, member in ipairs(g.Members) do
+				if member == player.Name then
+					table.remove(g.Members, i)
+					break
+				end
+			end
+		end
+		notify(player, "Tu as quitte la guilde " .. data.guild .. ".")
+		data.guild = nil
+	elseif cmd == "Pay" then
+		local amount = math.floor(tonumber(value) or 0)
+		local targetName = tostring(extra or "")
+		if amount < 1 or targetName == "" then
+			notify(player, "Ecris le nom du joueur et le montant !")
+			return
+		end
+		local target = nil
+		for other in pairs(plots) do
+			if other.Name == targetName then
+				target = other
+				break
+			end
+		end
+		if not target then
+			notify(player, "Joueur introuvable !")
+			return
+		end
+		amount = math.min(amount, money.Value)
+		if amount < 1 then return end
+		local tax = math.floor(amount * (Config.PayTaxRate or 0.10))
+		money.Value = money.Value - amount
+		local tMoney = getStat(target, "Money")
+		if tMoney then
+			tMoney.Value = tMoney.Value + (amount - tax)
+		end
+		notify(player, "Tu as envoye " .. (amount - tax) .. "$ a " .. targetName .. " (taxe : " .. tax .. "$).")
+		notify(target, player.Name .. " t'a envoye " .. (amount - tax) .. "$ !")
+	elseif cmd == "Reinforce" then
+		local allyName = tostring(value or "")
+		local ally = nil
+		for other, otherData in pairs(plots) do
+			if other.Name == allyName then
+				ally = other
+				break
+			end
+		end
+		if not ally or not data.allies[ally.UserId] then
+			notify(player, "Tu dois etre ALLIE avec " .. allyName .. " pour envoyer des renforts !")
+			return
+		end
+		if money.Value < (Config.ReinforcePrice or 2000) then
+			notify(player, "Les renforts coutent " .. (Config.ReinforcePrice or 2000) .. "$ !")
+			return
+		end
+		money.Value = money.Value - (Config.ReinforcePrice or 2000)
+		plots[ally].reinforceUntil = os.clock() + 60
+		plots[ally].reinforcedBy = player.Name
+		notify(ally, player.Name .. " t'envoie des RENFORTS ! +1000 defense pendant 60s !")
+		notify(player, "Renforts envoyes a " .. allyName .. " !")
+	elseif cmd == "Profile" then
+		local power = math.floor(armyPower(player, data))
+		notify(player, "PROFIL : " .. player.Name .. " | " .. gradeFromPower(power) .. " | Niveau " .. cityLevel(player, data) .. " | Prestige " .. (data.prestige or 0) .. " | " .. (data.guild and ("Guilde [" .. data.guild .. "]") or "Sans guilde") .. " | " .. (data.ammo or 0) .. " mun. | Dette : " .. (data.debt or 0) .. "$")
+	elseif cmd == "Prestige" then
+		if money.Value < (Config.PrestigePrice or 100000) then
+			notify(player, "Le prestige coute " .. (Config.PrestigePrice or 100000) .. "$ !")
+			return
+		end
+		for _, child in ipairs(data.folder:GetChildren()) do
+			if child:IsA("Model") then
+				child:Destroy()
+			end
+		end
+		data.cells = {}
+		data.upgrades = {}
+		data.research = 0
+		data.ammo = 0
+		data.debt = 0
+		data.prestige = (data.prestige or 0) + 1
+		money.Value = Config.StartMoney
+		for unitName in pairs(Config.UnitStats) do
+			local stat = getStat(player, unitName)
+			if stat then
+				stat.Value = 0
+			end
+		end
+		local pop = getStat(player, "Population")
+		if pop then
+			pop.Value = 0
+		end
+		local resStat = getStat(player, "Research")
+		if resStat then
+			resStat.Value = 0
+		end
+		notify(player, "PRESTIGE " .. data.prestige .. " ! Ville reinitialisee, mais +" .. data.prestige * 10 .. "% de revenus PERMANENTS !")
+		EventUpdate:FireAllClients("PRESTIGE", player.Name .. " a atteint le PRESTIGE " .. data.prestige .. " !")
 	elseif cmd == "Surrender" then
 		if not (data.tributeUntil and os.clock() < data.tributeUntil) then
 			notify(player, "Ta ville n'est pas occupee !")
@@ -2265,6 +2499,71 @@ local function runRandomEvent(forced)
 				end
 				EventUpdate:FireAllClients("RAID DE PILLARDS", pick.player.Name .. " s'est fait piller " .. lost .. "$ ! Construisez Police ou Bunker !")
 			end
+		end
+	elseif eventName == "ZombieWave" then
+		EventUpdate:FireAllClients("VAGUE DE ZOMBIES !", "Les zombies attaquent toutes les villes pendant 30s ! Defendez-vous !")
+		for player, data in pairs(plots) do
+			local wave = 300 + cityLevel(player, data) * 100
+			if defensePower(player, data) >= wave then
+				local money = getStat(player, "Money")
+				if money then
+					money.Value = money.Value + 400
+				end
+				notify(player, "Tu as survécu a la vague de zombies ! +400$")
+			else
+				local soldiers = getStat(player, "Soldier")
+				if soldiers and soldiers.Value > 0 then
+					soldiers.Value = math.max(0, soldiers.Value - math.max(1, math.floor(soldiers.Value * 0.1)))
+				end
+				notify(player, "Les zombies ont percé tes defenses ! Tu perds des soldats (construis des Tours !)")
+			end
+		end
+	elseif eventName == "AlienInvasion" then
+		EventUpdate:FireAllClients("INVASION ALIENNE !", "Une flotte alienne attaque ! Toutes les villes doivent se defendre ENSEMBLE !")
+		local combined = 0
+		local playerCount = 0
+		for player, data in pairs(plots) do
+			combined = combined + defensePower(player, data)
+			playerCount = playerCount + 1
+		end
+		local threshold = 2000 + playerCount * 500
+		if combined >= threshold then
+			for player, data in pairs(plots) do
+				local money = getStat(player, "Money")
+				if money then
+					money.Value = money.Value + 1500
+				end
+			end
+			EventUpdate:FireAllClients("INVASION REPOUSSEE", "L'humanite a gagne ! Tous les joueurs gagnent +1500$ !")
+		else
+			for player, data in pairs(plots) do
+				local money = getStat(player, "Money")
+				if money then
+					money.Value = math.max(0, money.Value - math.floor(money.Value * 0.10))
+				end
+			end
+			EventUpdate:FireAllClients("INVASION ALIENNE", "Les aliens ont gagne... Tout le monde perd 10% d'argent. Construisez des defenses !")
+		end
+	elseif eventName == "GangLeader" then
+		local candidates = {}
+		for player, data in pairs(plots) do
+			table.insert(candidates, { player = player, data = data })
+		end
+		if #candidates == 0 then return end
+		local pick = candidates[math.random(1, #candidates)]
+		EventUpdate:FireAllClients("CHEF DE GANG", "Le chef de gang terrorise la ville de " .. pick.player.Name .. " !")
+		if defensePower(pick.player, pick.data) >= 800 then
+			local money = getStat(pick.player, "Money")
+			if money then
+				money.Value = money.Value + 500
+			end
+			notify(pick.player, "Tu as chasse le chef de gang ! +500$ !")
+		else
+			local money = getStat(pick.player, "Money")
+			if money then
+				money.Value = math.max(0, money.Value - math.floor(money.Value * 0.10))
+			end
+			notify(pick.player, "Le chef de gang t'a extorque 10% de ton argent ! (protege-toi !)")
 		end
 	elseif eventName == "AnonymousGift" then
 		local candidates = {}
@@ -2661,6 +2960,49 @@ task.spawn(function()
 			applyWeather(math.random(1, #Config.Weathers))
 		end
 
+		if elapsed % (Config.LotteryInterval or 600) == 0 and elapsed > 0 then
+			local lotteryPool = {}
+			for player in pairs(plots) do
+				table.insert(lotteryPool, player)
+			end
+			if #lotteryPool > 0 then
+				local winner = lotteryPool[math.random(1, #lotteryPool)]
+				local money = getStat(winner, "Money")
+				if money then
+					money.Value = money.Value + (Config.LotteryReward or 2500)
+				end
+				EventUpdate:FireAllClients("LOTERIE !", winner.Name .. " a gagne la loterie : +" .. (Config.LotteryReward or 2500) .. "$ !")
+			end
+		end
+
+		if elapsed % (Config.ChestInterval or 90) == 0 and elapsed > 0 and chestCount < 3 then
+			chestCount = chestCount + 1
+			local chest = Instance.new("Part")
+			chest.Name = "TreasureChest"
+			chest.Shape = Enum.PartType.Block
+			chest.Size = Vector3.new(3, 3, 3)
+			chest.Position = Vector3.new(math.random(-4, 10) * PLOT_SPACING, 3, math.random(-150, 150))
+			chest.Color = Color3.fromRGB(255, 200, 60)
+			chest.Material = Enum.Material.Neon
+			chest.Anchored = true
+			local claimed = false
+			chest.Touched:Connect(function(hit)
+				if claimed then return end
+				local touchPlayer = Players:GetPlayerFromCharacter(hit.Parent)
+				if touchPlayer and plots[touchPlayer] then
+					claimed = true
+					local money = getStat(touchPlayer, "Money")
+					if money then
+						money.Value = money.Value + (Config.ChestReward or 500)
+					end
+					notify(touchPlayer, "TRESOR trouve ! +" .. (Config.ChestReward or 500) .. "$ !")
+					chest:Destroy()
+					chestCount = chestCount - 1
+				end
+			end)
+			chest.Parent = workspace
+		end
+
 		if elapsed % Config.LeaderboardInterval == 0 then
 			local entries = {}
 			for player, data in pairs(plots) do
@@ -2688,10 +3030,11 @@ task.spawn(function()
 					buildingCount = buildingCount + 1
 				end
 				local pop = getStat(player, "Population")
+				local power = math.floor(armyPower(player, data))
 				table.insert(world, {
 					Name = player.Name,
 					Money = money and money.Value or 0,
-					Power = math.floor(armyPower(player, data)),
+					Power = power,
 					Buildings = buildingCount,
 					Population = pop and pop.Value or 0,
 					Bot = false,
@@ -2699,6 +3042,10 @@ task.spawn(function()
 					Ammo = data.ammo or 0,
 					Debt = data.debt or 0,
 					Tax = data.tax or 1,
+					Level = cityLevel(player, data),
+					Grade = gradeFromPower(power),
+					Guild = data.guild or "",
+					PosX = data.origin.X / PLOT_SPACING,
 				})
 			end
 			for _, bot in ipairs(bots) do
@@ -2709,6 +3056,10 @@ task.spawn(function()
 					Buildings = botBuildingCount(bot),
 					Population = 0,
 					Bot = true,
+					Level = 0,
+					Grade = bot.def.Personality,
+					Guild = "",
+					PosX = bot.origin.X / PLOT_SPACING,
 				})
 			end
 			WorldUpdate:FireAllClients(world)
@@ -2885,7 +3236,7 @@ end
 local leaderstats = player:WaitForChild("leaderstats")
 
 -- ============ HAUT GAUCHE : ARGENT ============
-local moneyPanel = makePanel(gui, UDim2.new(0, 210, 0, 70), UDim2.new(0, 8, 0, 8))
+local moneyPanel = makePanel(gui, UDim2.new(0, 210, 0, 94), UDim2.new(0, 8, 0, 8))
 moneyPanel.BackgroundColor3 = Color3.fromRGB(20, 40, 25)
 local moneyLabel = makeLabel(moneyPanel, "$ 0", UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 0, 4), {
 	TextColor3 = Color3.fromRGB(120, 255, 140),
@@ -2898,6 +3249,13 @@ local popLabel = makeLabel(moneyPanel, "Citoyens : 0", UDim2.new(1, -16, 0, 20),
 	TextScaled = false,
 	TextSize = 14,
 	Font = Enum.Font.Gotham,
+})
+local gradeLabel = makeLabel(moneyPanel, "Recrue | Niveau 1", UDim2.new(1, -16, 0, 20), UDim2.new(0, 8, 0, 68), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+	Font = Enum.Font.GothamBold,
 })
 local moneyStat = leaderstats:WaitForChild("Money")
 moneyStat.Changed:Connect(function(value)
@@ -2932,6 +3290,46 @@ for index, def in ipairs(leftDefs) do
 	local button = makeButton(gui, def[1], UDim2.new(0, 130, 0, 40), UDim2.new(0, 8, 0, 88 + (index - 1) * 48), def[2])
 	button.TextSize = 16
 	leftButtons[def[1]] = button
+end
+
+local minimapPanel = makePanel(gui, UDim2.new(0, 130, 0, 110), UDim2.new(0, 8, 0, 240))
+makeLabel(minimapPanel, "MINI-CARTE", UDim2.new(1, -10, 0, 18), UDim2.new(0, 5, 0, 2), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	TextScaled = false,
+	TextSize = 12,
+})
+local minimapFrame = Instance.new("Frame")
+minimapFrame.Size = UDim2.new(1, -16, 1, -26)
+minimapFrame.Position = UDim2.new(0, 8, 0, 22)
+minimapFrame.BackgroundColor3 = Color3.fromRGB(35, 45, 35)
+minimapFrame.BorderSizePixel = 0
+local minimapCorner = Instance.new("UICorner")
+minimapCorner.CornerRadius = UDim.new(0, 6)
+minimapCorner.Parent = minimapFrame
+minimapFrame.Parent = minimapPanel
+
+local function refreshMinimap()
+	for _, child in ipairs(minimapFrame:GetChildren()) do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+	for _, country in ipairs(lastWorld) do
+		local dot = Instance.new("Frame")
+		dot.Size = UDim2.new(0, 10, 0, 10)
+		local frac = math.clamp((country.PosX or 0) + 5, 0, 15) / 15
+		dot.Position = UDim2.new(frac, -5, 0.5, -5)
+		dot.BackgroundColor3 = country.Bot and Color3.fromRGB(230, 80, 60) or Color3.fromRGB(90, 180, 250)
+		dot.BorderSizePixel = 0
+		local dotCorner = Instance.new("UICorner")
+		dotCorner.CornerRadius = UDim.new(1, 0)
+		dotCorner.Parent = dot
+		dot.Parent = minimapFrame
+		if country.Name == player.Name then
+			dot.BackgroundColor3 = Color3.fromRGB(120, 255, 140)
+			dot.Size = UDim2.new(0, 14, 0, 14)
+		end
+	end
 end
 
 -- ============ DROITE : PANNEAU STATS ============
@@ -3426,6 +3824,125 @@ for _, edef in ipairs(econDefs) do
 	end)
 end
 
+makeLabel(menuScroll, "PROGRESSION & SOCIAL", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+
+-- Guilde
+local guildBox = Instance.new("TextBox")
+guildBox.PlaceholderText = "Nom de guilde..."
+guildBox.Text = ""
+guildBox.TextSize = 13
+guildBox.TextColor3 = Color3.fromRGB(30, 30, 30)
+guildBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
+guildBox.Size = UDim2.new(1, -8, 0, 24)
+guildBox.Position = UDim2.new(0, 4, 0, 0)
+local guildCorner = Instance.new("UICorner")
+guildCorner.CornerRadius = UDim.new(0, 6)
+guildCorner.Parent = guildBox
+guildBox.Parent = menuScroll
+local guildDefs = {
+	{ "Fonder guilde (5000$)", "GuildCreate", Color3.fromRGB(130, 90, 160) },
+	{ "Rejoindre guilde", "GuildJoin", Color3.fromRGB(100, 120, 160) },
+	{ "Quitter la guilde", "GuildLeave", Color3.fromRGB(140, 90, 90) },
+}
+for _, gdef in ipairs(guildDefs) do
+	local button = makeButton(menuScroll, gdef[1], UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), gdef[3])
+	button.TextSize = 13
+	button.MouseButton1Click:Connect(function()
+		if gdef[2] == "GuildLeave" then
+			EconomyRequest:FireServer("GuildLeave", 0)
+		else
+			EconomyRequest:FireServer(gdef[2], guildBox.Text)
+		end
+	end)
+end
+
+-- Echange d'argent (avec taxe 10%)
+local payTargetBox = Instance.new("TextBox")
+payTargetBox.PlaceholderText = "Nom du joueur..."
+payTargetBox.Text = ""
+payTargetBox.TextSize = 13
+payTargetBox.TextColor3 = Color3.fromRGB(30, 30, 30)
+payTargetBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
+payTargetBox.Size = UDim2.new(1, -8, 0, 24)
+payTargetBox.Position = UDim2.new(0, 4, 0, 0)
+local payTargetCorner = Instance.new("UICorner")
+payTargetCorner.CornerRadius = UDim.new(0, 6)
+payTargetCorner.Parent = payTargetBox
+payTargetBox.Parent = menuScroll
+local payAmountBox = Instance.new("TextBox")
+payAmountBox.PlaceholderText = "Montant ($)"
+payAmountBox.Text = ""
+payAmountBox.TextSize = 13
+payAmountBox.TextColor3 = Color3.fromRGB(30, 30, 30)
+payAmountBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
+payAmountBox.Size = UDim2.new(1, -8, 0, 24)
+payAmountBox.Position = UDim2.new(0, 4, 0, 0)
+local payAmountCorner = Instance.new("UICorner")
+payAmountCorner.CornerRadius = UDim.new(0, 6)
+payAmountCorner.Parent = payAmountBox
+payAmountBox.Parent = menuScroll
+local payButton = makeButton(menuScroll, "ENVOYER (taxe 10%)", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(70, 130, 100))
+payButton.TextSize = 13
+payButton.MouseButton1Click:Connect(function()
+	EconomyRequest:FireServer("Pay", tonumber(payAmountBox.Text), payTargetBox.Text)
+end)
+
+-- Renforts defense allie
+local reinforceBox = Instance.new("TextBox")
+reinforceBox.PlaceholderText = "Allie a defendre..."
+reinforceBox.Text = ""
+reinforceBox.TextSize = 13
+reinforceBox.TextColor3 = Color3.fromRGB(30, 30, 30)
+reinforceBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
+reinforceBox.Size = UDim2.new(1, -8, 0, 24)
+reinforceBox.Position = UDim2.new(0, 4, 0, 0)
+local reinforceCorner = Instance.new("UICorner")
+reinforceCorner.CornerRadius = UDim.new(0, 6)
+reinforceCorner.Parent = reinforceBox
+reinforceBox.Parent = menuScroll
+local reinforceButton = makeButton(menuScroll, "RENFORCER (2000$, 60s)", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(90, 110, 150))
+reinforceButton.TextSize = 13
+reinforceButton.MouseButton1Click:Connect(function()
+	EconomyRequest:FireServer("Reinforce", reinforceBox.Text)
+end)
+
+-- Profil / Casino / Prestige
+local profileButton = makeButton(menuScroll, "MON PROFIL", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(120, 120, 140))
+profileButton.TextSize = 13
+profileButton.MouseButton1Click:Connect(function()
+	EconomyRequest:FireServer("Profile", 0)
+end)
+local casinoButton = makeButton(menuScroll, "CASINO (parier 1000$)", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(160, 40, 160))
+casinoButton.TextSize = 13
+casinoButton.MouseButton1Click:Connect(function()
+	EconomyRequest:FireServer("Casino", 1000)
+end)
+local prestigeArmed = false
+local prestigeButton = makeButton(menuScroll, "PRESTIGE (100000$)", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(180, 140, 40))
+prestigeButton.TextSize = 13
+prestigeButton.MouseButton1Click:Connect(function()
+	if not prestigeArmed then
+		prestigeArmed = true
+		prestigeButton.Text = "CONFIRMER ? (reset ville, +10% revenus)"
+		prestigeButton.BackgroundColor3 = Color3.fromRGB(220, 80, 80)
+		task.delay(10, function()
+			prestigeArmed = false
+			prestigeButton.Text = "PRESTIGE (100000$)"
+			prestigeButton.BackgroundColor3 = Color3.fromRGB(180, 140, 40)
+		end)
+	else
+		prestigeArmed = false
+		prestigeButton.Text = "PRESTIGE (100000$)"
+		prestigeButton.BackgroundColor3 = Color3.fromRGB(180, 140, 40)
+		EconomyRequest:FireServer("Prestige", 0)
+	end
+end)
+
 local function clientIsAdmin()
 	if RunService:IsStudio() then
 		return true
@@ -3481,7 +3998,7 @@ local researchLayout = Instance.new("UIListLayout")
 researchLayout.Padding = UDim.new(0, 8)
 researchLayout.Parent = researchScroll
 
-local upgradeNames = { "IncomeBoost", "ArmyPower", "UnlockTanks", "UnlockHelis", "UnlockJets" }
+local upgradeNames = { "IncomeBoost", "ArmyPower", "UnlockTanks", "UnlockHelis", "UnlockJets", "Fortification", "Urbanisme" }
 for _, upgradeName in ipairs(upgradeNames) do
 	local def = Config.Upgrades[upgradeName]
 	local button = makeButton(researchScroll, upgradeName .. " (" .. def.BaseCost .. " pts)", UDim2.new(1, -6, 0, 34), UDim2.new(0, 0, 0, 0), Color3.fromRGB(60, 120, 90))
@@ -3635,7 +4152,14 @@ local function refreshPaysList()
 
 		local isMe = country.Name == player.Name
 		local tag = country.Bot and " [BOT]" or ""
-		local info = makeLabel(row, country.Name .. tag .. "\n" .. formatNumber(country.Money) .. "$ | " .. formatNumber(country.Power) .. " pw | " .. country.Buildings .. " bat.", UDim2.new(1, -90, 1, -6), UDim2.new(0, 6, 0, 3), {
+		local sub = ""
+		if country.Grade and country.Grade ~= "" then
+			sub = " (" .. country.Grade .. ")"
+		end
+		if country.Guild and country.Guild ~= "" then
+			sub = sub .. " [" .. country.Guild .. "]"
+		end
+		local info = makeLabel(row, country.Name .. tag .. sub .. "\n" .. formatNumber(country.Money) .. "$ | " .. formatNumber(country.Power) .. " pw | " .. country.Buildings .. " bat.", UDim2.new(1, -90, 1, -6), UDim2.new(0, 6, 0, 3), {
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextScaled = false,
 			TextSize = 11,
@@ -3660,6 +4184,7 @@ WorldUpdate.OnClientEvent:Connect(function(world)
 		if country.Name == player.Name then
 			statsLabels["Batiments"].Text = "Batiments : " .. country.Buildings
 			statsLabels["Munitions"].Text = "Munitions : " .. (country.Ammo or 0)
+			gradeLabel.Text = (country.Grade or "Recrue") .. " | Niveau " .. (country.Level or 1) .. ((country.Guild and country.Guild ~= "") and (" | [" .. country.Guild .. "]") or "")
 			if country.Shield then
 				statsLabels["Bouclier"].Text = "Bouclier : ACTIF"
 				statsLabels["Bouclier"].TextColor3 = Color3.fromRGB(120, 255, 140)
@@ -3672,6 +4197,7 @@ WorldUpdate.OnClientEvent:Connect(function(world)
 	if paysWindow.Visible then
 		refreshPaysList()
 	end
+	refreshMinimap()
 end)
 
 -- ============ FENETRE VOYAGE ============

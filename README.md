@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v10
+# Mini City Wars (Roblox) — v11
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -9,6 +9,40 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 2. Ouvre **Roblox Studio**
 3. Menu **File > Open from File...** et selectionne `MiniCityWars.rbxlx`
 4. **F5** pour tester en solo, ou **File > Publish to Roblox** pour jouer a plusieurs
+
+## Nouveautes v11
+
+### Boss & evenements mondiaux
+- **MEGACITE, le boss final** : un 4e bot extremement puissant (puissance x4, 16 batiments au depart) qui grandit sans arret. Conquiers-le si tu oses !
+- **Vague de zombies** : evenement mondial, ta defense doit atteindre la vague (300 + 100 x niveau de ville). Succes = +400$, echec = -10% de soldats
+- **Invasion alienne** : evenement cooperatif, TOUS les joueurs s'unissent ! Puissance totale du serveur vs 2000 + 500 x joueurs. Succes = +1500$ pour chacun
+- **Chef de gang** : un joueur au hasard affronte le gang (puissance 800). Victoire = +500$, defaite = -10% d'argent
+
+### Progression
+- **Niveaux de ville** : 1 niveau tous les 10 batiments (+2% revenus par niveau, affiche en haut a gauche)
+- **Grades de joueur** : Recrue > Soldat > Capitaine > Colonel > General > Marechal (selon ta puissance militaire, affiche partout)
+- **PRESTIGE** (100 000$) : tu perds ta ville, tes unites et ta recherche, mais tu gagnes **+10% de revenus PERMANENTS par prestige** (cumulable) et +2 niveaux de ville ! Double-clic pour confirmer
+- **2 nouvelles recherches** : Fortification (+5% defense/niveau) et Urbanisme (+2% revenus/niveau)
+
+### Casino, loterie & coffres
+- **Casino** (MENU > PROGRESSION & SOCIAL) : parie 1000$ — 47% de chance de doubler, 5% de gagner x5 !
+- **Loterie** : toutes les 10 minutes, un joueur au hasard gagne 2500$ (annonce a tout le monde)
+- **Coffres au tresor** : toutes les 90 secondes, un coffre dore apparait sur la map (max 3). Cours dessus pour +500$ !
+
+### Monde
+- **10e parcelle de ville** : 2 nouvelles parcelles debloquables (etagement)
+- **Biomes** : tes parcelles sont maintenant en plaine, desert, neige ou ile (cycles de 4)
+- **Mini-carte** (a gauche) : position de tous les joueurs et bots en temps reel (bleu = joueur, rouge = bot, vert = toi)
+
+### Social
+- **Guildes** : fonde la tienne (5000$) ou rejoins celle d'un autre. Ton nom de guilde s'affiche dans le classement et le panneau PAYS
+- **Echange d'argent** : envoie de l'argent a un autre joueur (taxe de 10%)
+- **Renforts de defense** (2000$) : protege la ville d'un allie pendant 60s (+1000 de defense)
+- **Profil joueur** : bouton MON PROFIL pour voir ton resume (grade, guilde, prestige, niveaux...)
+
+### Note honnete sur la liste 50-80
+Implemente : 50, 51, 52, 53, 54, 56, 57, 60, 61, 67, 68, 69, 74, 76, 78, 80 + partiellement 55 (recherches), 64 (demolition rembourse en bois), 59 (deja fait en v10).
+Reportes en v12 : 58 (quetes), 62 (encheres), 63 (artisanat), 66 (boussole), 70 (ponts), 71 (tunnels), 72 (zones neutres), 73 (chat), 75 (guerre de guilde), 77 (dons de batiments), 79 (vote de bannissement).
 
 ## Nouveautes v10
 

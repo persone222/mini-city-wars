@@ -55,10 +55,26 @@ Config.ResearchCycle = 5
 Config.ResearchPerLab = 1
 Config.AdminUsernames = { "TonPseudoIci" }
 
-Config.SoldierPrice = 50
-Config.SoldierPower = 10
-Config.TankPrice = 400
-Config.TankPower = 100
+Config.UnitStats = {
+	Soldier = { Price = 50, Power = 10 },
+	Tank = { Price = 400, Power = 100 },
+	Heli = { Price = 1000, Power = 250 },
+	Jet = { Price = 2500, Power = 700 },
+}
+
+Config.UnitRequirements = {
+	Soldier = { Building = "Barracks", Upgrade = nil },
+	Tank = { Building = "TankFactory", Upgrade = "UnlockTanks" },
+	Heli = { Building = "Heliport", Upgrade = "UnlockHelis" },
+	Jet = { Building = "Airport", Upgrade = "UnlockJets" },
+}
+
+Config.UnitCaps = {
+	Soldier = 500,
+	Tank = 50,
+	Heli = 30,
+	Jet = 20,
+}
 
 Config.Buildings = {
 	Road = {
@@ -118,6 +134,16 @@ Config.Buildings = {
 		NeedsRoad = true,
 		Desc = "Usine de tanks",
 	},
+	Heliport = {
+		Price = 1200,
+		NeedsRoad = true,
+		Desc = "Debloque les helicos",
+	},
+	Airport = {
+		Price = 3000,
+		NeedsRoad = true,
+		Desc = "Debloque les jets",
+	},
 	DefenseTower = {
 		Price = 800,
 		Defense = 30,
@@ -128,7 +154,8 @@ Config.Buildings = {
 
 Config.BuildingOrder = {
 	"Road", "SmallHouse", "Apartment", "Cafe", "Supermarket",
-	"Factory", "PowerPlant", "Lab", "Barracks", "TankFactory", "DefenseTower",
+	"Factory", "PowerPlant", "Lab", "Barracks", "TankFactory",
+	"Heliport", "Airport", "DefenseTower",
 }
 
 Config.Upgrades = {
@@ -150,6 +177,25 @@ Config.Upgrades = {
 		CostStep = 0,
 		Desc = "Autorise l'achat de tanks",
 	},
+	UnlockHelis = {
+		MaxLevel = 1,
+		BaseCost = 8,
+		CostStep = 0,
+		Desc = "Autorise les helicopteres",
+	},
+	UnlockJets = {
+		MaxLevel = 1,
+		BaseCost = 14,
+		CostStep = 0,
+		Desc = "Autorise les jets",
+	},
+}
+
+Config.Codes = {
+	CITY500 = { Money = 500 },
+	RECHERCHE10 = { Research = 10 },
+	TANKGIFT = { Tanks = 1 },
+	AIRFORCE = { Helis = 2 },
 }
 
 Config.Events = {
@@ -164,6 +210,9 @@ Config.Events = {
 Config.EventInterval = 150
 
 Config.DemolishRefund = 0.5
+
+Config.LeaderboardSize = 5
+Config.LeaderboardInterval = 10
 
 return Config
 ]]></ProtectedString>
@@ -200,27 +249,38 @@ return Config
 </Item>
 <Item class="RemoteEvent" referent="RBX12">
 <Properties>
-<string name="Name">Notify</string>
+<string name="Name">CodeRequest</string>
 </Properties>
 </Item>
 <Item class="RemoteEvent" referent="RBX13">
 <Properties>
+<string name="Name">Notify</string>
+</Properties>
+</Item>
+<Item class="RemoteEvent" referent="RBX14">
+<Properties>
 <string name="Name">EventUpdate</string>
 </Properties>
 </Item>
+<Item class="RemoteEvent" referent="RBX15">
+<Properties>
+<string name="Name">LeaderboardUpdate</string>
+</Properties>
 </Item>
 </Item>
-<Item class="ServerScriptService" referent="RBX14">
+</Item>
+<Item class="ServerScriptService" referent="RBX16">
 <Properties>
 <string name="Name">ServerScriptService</string>
 </Properties>
-<Item class="Script" referent="RBX15">
+<Item class="Script" referent="RBX17">
 <Properties>
 <string name="Name">GameManager</string>
 <ProtectedString name="Source"><![CDATA[
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local DataStoreService = game:GetService("DataStoreService")
 
 local Config = require(ReplicatedStorage:WaitForChild("BuildingConfig"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
@@ -230,8 +290,15 @@ local ArmyRequest = Remotes:WaitForChild("ArmyRequest")
 local ResearchRequest = Remotes:WaitForChild("ResearchRequest")
 local AttackRequest = Remotes:WaitForChild("AttackRequest")
 local AdminRequest = Remotes:WaitForChild("AdminRequest")
+local CodeRequest = Remotes:WaitForChild("CodeRequest")
 local Notify = Remotes:WaitForChild("Notify")
 local EventUpdate = Remotes:WaitForChild("EventUpdate")
+local LeaderboardUpdate = Remotes:WaitForChild("LeaderboardUpdate")
+
+local saveStore = nil
+pcall(function()
+	saveStore = DataStoreService:GetDataStore("MiniCityWars_v1")
+end)
 
 local CELL = Config.CellSize
 local CELLS = Config.CellsPerSide
@@ -282,12 +349,14 @@ local function countActivated(player, data, statName)
 end
 
 local function armyPower(player, data)
-	local army = getStat(player, "Army")
-	local tanks = getStat(player, "Tanks")
-	local soldiers = army and army.Value or 0
-	local tankCount = tanks and tanks.Value or 0
 	local multiplier = 1 + 0.10 * (data.upgrades.ArmyPower or 0)
-	return soldiers * Config.SoldierPower * multiplier + tankCount * Config.TankPower * multiplier
+	local total = 0
+	for unitName, unitDef in pairs(Config.UnitStats) do
+		local stat = getStat(player, unitName)
+		local count = stat and stat.Value or 0
+		total = total + count * unitDef.Power
+	end
+	return total * multiplier
 end
 
 local function defensePower(player, data)
@@ -309,6 +378,41 @@ local function isAdmin(player)
 		end
 	end
 	return false
+end
+
+local function loadData(player)
+	if not saveStore then return nil end
+	local saved = nil
+	pcall(function()
+		saved = saveStore:GetAsync("Player_" .. player.UserId)
+	end)
+	return saved
+end
+
+local function saveData(player, data)
+	if not saveStore then return end
+	local payload = {
+		Money = 0,
+		Army = 0,
+		Tank = 0,
+		Heli = 0,
+		Jet = 0,
+		Research = data.research or 0,
+		Upgrades = data.upgrades or {},
+	}
+	local money = getStat(player, "Money")
+	if money then
+		payload.Money = money.Value
+	end
+	for unitName in pairs(Config.UnitStats) do
+		local stat = getStat(player, unitName)
+		if stat then
+			payload[unitName] = stat.Value
+		end
+	end
+	pcall(function()
+		saveStore:SetAsync("Player_" .. player.UserId, payload)
+	end)
 end
 
 local function createPlot(player)
@@ -344,26 +448,38 @@ local function createPlot(player)
 
 	folder.Parent = workspace
 
+	local saved = loadData(player)
+
 	plots[player] = {
 		index = index,
 		origin = origin,
 		folder = folder,
 		cells = {},
-		upgrades = {},
-		research = 0,
+		upgrades = (saved and saved.Upgrades) or {},
+		research = (saved and saved.Research) or 0,
 		lastAttack = 0,
 		fairUntil = 0,
+		usedCodes = {},
 	}
 
 	local leaderstats = Instance.new("Folder")
 	leaderstats.Name = "leaderstats"
 
+	local initialMoney = Config.StartMoney
+	if saved then
+		if type(saved.Money) == "number" and saved.Money > initialMoney then
+			initialMoney = math.floor(saved.Money)
+		end
+	end
+
 	local stats = {
-		{ "Money", Config.StartMoney },
+		{ "Money", initialMoney },
 		{ "Population", 0 },
-		{ "Army", 0 },
-		{ "Tanks", 0 },
-		{ "Research", 0 },
+		{ "Soldier", 0 },
+		{ "Tank", 0 },
+		{ "Heli", 0 },
+		{ "Jet", 0 },
+		{ "Research", plots[player].research },
 	}
 	for _, stat in ipairs(stats) do
 		local value = Instance.new("IntValue")
@@ -371,6 +487,18 @@ local function createPlot(player)
 		value.Value = stat[2]
 		value.Parent = leaderstats
 	end
+
+	if saved then
+		for unitName in pairs(Config.UnitStats) do
+			if type(saved[unitName]) == "number" and saved[unitName] > 0 then
+				local stat = getStat(player, unitName)
+				if stat then
+					stat.Value = math.floor(saved[unitName])
+				end
+			end
+		end
+	end
+
 	leaderstats.Parent = player
 
 	if isAdmin(player) then
@@ -381,6 +509,7 @@ end
 local function destroyPlot(player)
 	local data = plots[player]
 	if not data then return end
+	saveData(player, data)
 	if data.folder then
 		data.folder:Destroy()
 	end
@@ -610,6 +739,55 @@ Builders.TankFactory = function(pos)
 	return model
 end
 
+Builders.Heliport = function(pos)
+	local model = Instance.new("Model")
+	model.Name = "Heliport"
+	newPart({
+		Shape = Enum.PartType.Cylinder, Size = V(1.2, 10, 10), Position = pos + V(0, 0.8, 0),
+		Color = C(70, 75, 80), Material = Enum.Material.Concrete, Parent = model,
+	})
+	newPart({
+		Name = "Main", Shape = Enum.PartType.Cylinder, Size = V(0.1, 6, 6), Position = pos + V(0, 1.45, 0),
+		Color = C(235, 235, 220), CanCollide = false, Parent = model,
+	})
+	newPart({
+		Size = V(1, 3, 0.4), Position = pos + V(0, 1.55, 0),
+		Color = C(70, 75, 80), CanCollide = false, Parent = model,
+	})
+	newPart({
+		Size = V(2.5, 3.5, 2.5), Position = pos + V(4, 2.15, -4),
+		Color = C(120, 130, 140), Material = Enum.Material.Metal, Parent = model,
+	})
+	return model
+end
+
+Builders.Airport = function(pos)
+	local model = Instance.new("Model")
+	model.Name = "Airport"
+	newPart({
+		Name = "Main", Size = V(11, 0.5, 11), Position = pos + V(0, 0.45, 0),
+		Color = C(60, 60, 64), Material = Enum.Material.Asphalt, Parent = model,
+	})
+	newPart({
+		Size = V(9, 0.06, 0.7), Position = pos + V(0, 0.75, 0),
+		Color = C(235, 235, 220), CanCollide = false, Parent = model,
+	})
+	newPart({
+		Size = V(5, 3.5, 3), Position = pos + V(0, 2.2, -3.8),
+		Color = C(180, 190, 200), Material = Enum.Material.Metal, Parent = model,
+	})
+	newPart({
+		Shape = Enum.PartType.Cylinder, Size = V(4, 1.2, 1.2),
+		CFrame = CFrame.new(pos + V(0, 1.4, 2.5)) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = C(220, 225, 235), Material = Enum.Material.SmoothPlastic, Parent = model,
+	})
+	newPart({
+		Size = V(1.2, 0.25, 5), Position = pos + V(0, 1.8, 2.5),
+		Color = C(90, 140, 200), CanCollide = false, Parent = model,
+	})
+	return model
+end
+
 Builders.DefenseTower = function(pos)
 	local model = Instance.new("Model")
 	model.Name = "DefenseTower"
@@ -723,68 +901,53 @@ BuildRequest.OnServerEvent:Connect(function(player, name, gx, gz)
 	placeBuilding(player, data, def, gx, gz, name)
 end)
 
+local function hasBuilding(data, buildingName)
+	for _, name in pairs(data.cells) do
+		if name == buildingName then
+			return true
+		end
+	end
+	return false
+end
+
 ArmyRequest.OnServerEvent:Connect(function(player, unitName, count)
 	local data = plots[player]
 	if not data then return end
 	count = math.floor(tonumber(count) or 0)
 	if count < 1 then return end
 
+	local unitDef = Config.UnitStats[unitName]
+	local requirement = Config.UnitRequirements[unitName]
+	if not unitDef or not requirement then return end
+
+	local cap = Config.UnitCaps[unitName] or 100
+	count = math.min(count, cap)
+
 	local money = getStat(player, "Money")
 	if not money then return end
 
-	if unitName == "Soldier" then
-		count = math.min(count, 500)
-		local hasBarracks = false
-		for _, buildingName in pairs(data.cells) do
-			if buildingName == "Barracks" then
-				hasBarracks = true
-				break
-			end
-		end
-		if not hasBarracks then
-			notify(player, "Construis d'abord une Caserne !")
-			return
-		end
-		local cost = count * Config.SoldierPrice
-		if money.Value < cost then
-			notify(player, "Pas assez d'argent (" .. cost .. "$).")
-			return
-		end
-		money.Value = money.Value - cost
-		local army = getStat(player, "Army")
-		if army then
-			army.Value = army.Value + count
-		end
-		notify(player, count .. " soldats recrutes !")
-	elseif unitName == "Tank" then
-		count = math.min(count, 50)
-		if not data.upgrades.UnlockTanks then
-			notify(player, "Debloque les tanks en RECHERCHE d'abord !")
-			return
-		end
-		local hasFactory = false
-		for _, buildingName in pairs(data.cells) do
-			if buildingName == "TankFactory" then
-				hasFactory = true
-				break
-			end
-		end
-		if not hasFactory then
-			notify(player, "Construis d'abord une Usine de Tanks !")
-			return
-		end
-		local cost = count * Config.TankPrice
-		if money.Value < cost then
-			notify(player, "Pas assez d'argent (" .. cost .. "$).")
-			return
-		end
-		money.Value = money.Value - cost
-		local tanks = getStat(player, "Tanks")
-		if tanks then
-			tanks.Value = tanks.Value + count
-		end
-		notify(player, count .. " tank(s) produit(s) !")
+	if requirement.Upgrade and not data.upgrades[requirement.Upgrade] then
+		notify(player, "Debloque " .. requirement.Upgrade .. " en RECHERCHE d'abord !")
+		return
 	end
+
+	if not hasBuilding(data, requirement.Building) then
+		notify(player, "Construis d'abord : " .. requirement.Building .. " !")
+		return
+	end
+
+	local cost = count * unitDef.Price
+	if money.Value < cost then
+		notify(player, "Pas assez d'argent (" .. cost .. "$).")
+		return
+	end
+
+	money.Value = money.Value - cost
+	local stat = getStat(player, unitName)
+	if stat then
+		stat.Value = stat.Value + count
+	end
+	notify(player, count .. " " .. unitName .. "(s) recrute(s) !")
 end)
 
 ResearchRequest.OnServerEvent:Connect(function(player, upgradeName)
@@ -815,6 +978,36 @@ ResearchRequest.OnServerEvent:Connect(function(player, upgradeName)
 	notify(player, upgradeName .. " ameliore au niveau " .. (level + 1) .. " !")
 end)
 
+CodeRequest.OnServerEvent:Connect(function(player, code)
+	local data = plots[player]
+	if not data then return end
+	if type(code) ~= "string" then return end
+
+	code = code:upper():gsub("%s+", "")
+	if code == "" then return end
+
+	local reward = Config.Codes[code]
+	if not reward then
+		notify(player, "Code invalide ou expire !")
+		return
+	end
+	if data.usedCodes[code] then
+		notify(player, "Tu as deja utilise ce code !")
+		return
+	end
+
+	data.usedCodes[code] = true
+	local parts = {}
+	for statName, amount in pairs(reward) do
+		local stat = getStat(player, statName)
+		if stat then
+			stat.Value = stat.Value + amount
+			table.insert(parts, "+" .. amount .. " " .. statName)
+		end
+	end
+	notify(player, "Code accepte : " .. table.concat(parts, ", ") .. " !")
+end)
+
 AttackRequest.OnServerEvent:Connect(function(player, targetName)
 	local data = plots[player]
 	if not data then return end
@@ -831,7 +1024,7 @@ AttackRequest.OnServerEvent:Connect(function(player, targetName)
 	if not targetData then return end
 	if target == player then return end
 
-	local army = getStat(player, "Army")
+	local army = getStat(player, "Soldier")
 	if not army then return end
 	if army.Value < 1 then
 		notify(player, "Tu n'as aucune armee ! Recrute des soldats.")
@@ -853,13 +1046,12 @@ AttackRequest.OnServerEvent:Connect(function(player, targetName)
 		if myMoney then
 			myMoney.Value = myMoney.Value + stolen
 		end
-		local targetArmy = getStat(target, "Army")
-		local targetTanks = getStat(target, "Tanks")
-		if targetTanks then
-			targetTanks.Value = 0
-		end
-		if targetArmy then
-			targetArmy.Value = math.floor(targetArmy.Value / 2)
+
+		for unitName in pairs(Config.UnitStats) do
+			local stat = getStat(target, unitName)
+			if stat then
+				stat.Value = math.floor(stat.Value / 2)
+			end
 		end
 
 		local destroyed = 0
@@ -872,9 +1064,14 @@ AttackRequest.OnServerEvent:Connect(function(player, targetName)
 		end
 
 		notify(player, "VICTOIRE ! Tu as pille " .. stolen .. "$ a " .. targetName .. ".")
-		notify(target, player.Name .. " a attaque ta ville ! Tu perds tes tanks et " .. stolen .. "$.")
+		notify(target, player.Name .. " a attaque ta ville ! Tu perds la moitie de ton armee et " .. stolen .. "$.")
 	else
-		army.Value = math.floor(army.Value / 2)
+		for unitName in pairs(Config.UnitStats) do
+			local stat = getStat(player, unitName)
+			if stat then
+				stat.Value = math.floor(stat.Value / 2)
+			end
+		end
 		notify(player, "DEFAITE... La defense de " .. targetName .. " a aneanti ton armee.")
 		notify(target, "Tu as repousse l'attaque de " .. player.Name .. " !")
 	end
@@ -974,13 +1171,13 @@ AdminRequest.OnServerEvent:Connect(function(player, action, amount)
 		end
 		EventUpdate:FireAllClients("ADMIN", player.Name .. " a distribue " .. amount .. "$ a tous !")
 	elseif action == "Soldiers" then
-		local army = getStat(player, "Army")
+		local army = getStat(player, "Soldier")
 		if army then
 			army.Value = army.Value + amount
 			notify(player, "+" .. amount .. " soldats (admin)")
 		end
 	elseif action == "Tanks" then
-		local tanks = getStat(player, "Tanks")
+		local tanks = getStat(player, "Tank")
 		if tanks then
 			tanks.Value = tanks.Value + amount
 			notify(player, "+" .. amount .. " tanks (admin)")
@@ -1018,6 +1215,13 @@ Players.PlayerRemoving:Connect(destroyPlot)
 for _, player in ipairs(Players:GetPlayers()) do
 	createPlot(player)
 end
+
+game:BindToClose(function()
+	if not saveStore then return end
+	for player, data in pairs(plots) do
+		saveData(player, data)
+	end
+end)
 
 local elapsed = 0
 task.spawn(function()
@@ -1070,21 +1274,41 @@ task.spawn(function()
 		if elapsed % Config.EventInterval == 0 then
 			runRandomEvent(false)
 		end
+
+		if elapsed % Config.LeaderboardInterval == 0 then
+			local entries = {}
+			for player, data in pairs(plots) do
+				local money = getStat(player, "Money")
+				table.insert(entries, {
+					Name = player.Name,
+					Money = money and money.Value or 0,
+					Power = math.floor(armyPower(player, data)),
+				})
+			end
+			table.sort(entries, function(a, b)
+				return a.Money > b.Money
+			end)
+			local top = {}
+			for i = 1, math.min(Config.LeaderboardSize, #entries) do
+				top[i] = entries[i]
+			end
+			LeaderboardUpdate:FireAllClients(top)
+		end
 	end
 end)
 ]]></ProtectedString>
 </Properties>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX16">
+<Item class="StarterPlayer" referent="RBX18">
 <Properties>
 <string name="Name">StarterPlayer</string>
 </Properties>
-<Item class="StarterPlayerScripts" referent="RBX17">
+<Item class="StarterPlayerScripts" referent="RBX19">
 <Properties>
 <string name="Name">StarterPlayerScripts</string>
 </Properties>
-<Item class="LocalScript" referent="RBX18">
+<Item class="LocalScript" referent="RBX20">
 <Properties>
 <string name="Name">ClientMain</string>
 <ProtectedString name="Source"><![CDATA[
@@ -1101,8 +1325,10 @@ local ArmyRequest = Remotes:WaitForChild("ArmyRequest")
 local ResearchRequest = Remotes:WaitForChild("ResearchRequest")
 local AttackRequest = Remotes:WaitForChild("AttackRequest")
 local AdminRequest = Remotes:WaitForChild("AdminRequest")
+local CodeRequest = Remotes:WaitForChild("CodeRequest")
 local Notify = Remotes:WaitForChild("Notify")
 local EventUpdate = Remotes:WaitForChild("EventUpdate")
+local LeaderboardUpdate = Remotes:WaitForChild("LeaderboardUpdate")
 
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
@@ -1167,20 +1393,21 @@ local function makePanel(parent, size, position)
 	return frame
 end
 
-local hud = makePanel(gui, UDim2.new(0, 170, 0, 132), UDim2.new(0, 8, 0, 8))
-local hudLines = {}
-local hudOrder = { "Money", "Population", "Army", "Tanks", "Research" }
 local hudNames = {
 	Money = "Argent",
 	Population = "Population",
-	Army = "Soldats",
-	Tanks = "Tanks",
+	Soldier = "Soldats",
+	Tank = "Tanks",
+	Heli = "Helicos",
+	Jet = "Jets",
 	Research = "Recherche",
 }
+local hudOrder = { "Money", "Population", "Soldier", "Tank", "Heli", "Jet", "Research" }
+
+local hud = makePanel(gui, UDim2.new(0, 180, 0, 183), UDim2.new(0, 8, 0, 8))
 local leaderstats = player:WaitForChild("leaderstats")
 for index, statName in ipairs(hudOrder) do
 	local line = makeLabel(hud, hudNames[statName] .. " : 0", UDim2.new(1, -16, 0, 24), UDim2.new(0, 8, 0, (index - 1) * 25 + 4))
-	hudLines[statName] = line
 	local stat = leaderstats:WaitForChild(statName)
 	local function update()
 		line.Text = hudNames[statName] .. " : " .. stat.Value
@@ -1188,6 +1415,33 @@ for index, statName in ipairs(hudOrder) do
 	stat.Changed:Connect(update)
 	update()
 end
+
+local codePanel = makePanel(gui, UDim2.new(0, 180, 0, 76), UDim2.new(0, 8, 0, 196))
+makeLabel(codePanel, "CODE BONUS", UDim2.new(1, -10, 0, 18), UDim2.new(0, 5, 0, 2), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+})
+
+local codeBox = Instance.new("TextBox")
+codeBox.Size = UDim2.new(1, -16, 0, 26)
+codeBox.Position = UDim2.new(0, 8, 0, 22)
+codeBox.BackgroundColor3 = Color3.fromRGB(45, 45, 60)
+codeBox.TextColor3 = Color3.new(1, 1, 1)
+codeBox.PlaceholderText = "Entre un code..."
+codeBox.PlaceholderColor3 = Color3.fromRGB(140, 140, 150)
+codeBox.Text = ""
+codeBox.TextSize = 14
+codeBox.Font = Enum.Font.Gotham
+codeBox.ClearTextOnFocus = false
+local codeCorner = Instance.new("UICorner")
+codeCorner.CornerRadius = UDim.new(0, 6)
+codeCorner.Parent = codeBox
+codeBox.Parent = codePanel
+
+local codeButton = makeButton(codePanel, "UTILISER", UDim2.new(1, -16, 0, 22), UDim2.new(0, 8, 0, 50), Color3.fromRGB(200, 150, 40))
+codeButton.TextSize = 14
+codeButton.MouseButton1Click:Connect(function()
+	CodeRequest:FireServer(codeBox.Text)
+end)
 
 local infoBar = makePanel(gui, UDim2.new(0.42, 0, 0, 32), UDim2.new(0.29, 0, 0, 8))
 local infoLabel = makeLabel(infoBar, "Choisis un batiment, puis ACHETER, et clique sur ta parcelle.", UDim2.new(1, -12, 1, 0), UDim2.new(0, 6, 0, 0))
@@ -1226,6 +1480,28 @@ Notify.OnClientEvent:Connect(function(message)
 	end)
 end)
 
+local leaderboardPanel = makePanel(gui, UDim2.new(0, 200, 0, 158), UDim2.new(1, -208, 0, 8))
+makeLabel(leaderboardPanel, "CLASSEMENT", UDim2.new(1, -10, 0, 20), UDim2.new(0, 5, 0, 2), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+})
+local leaderboardLabel = makeLabel(leaderboardPanel, "Chargement...", UDim2.new(1, -12, 1, -26), UDim2.new(0, 6, 0, 24), {
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+	Font = Enum.Font.Gotham,
+})
+
+LeaderboardUpdate.OnClientEvent:Connect(function(entries)
+	local lines = {}
+	for index, entry in ipairs(entries) do
+		table.insert(lines, "#" .. index .. " " .. entry.Name .. " - " .. entry.Money .. "$ (" .. entry.Power .. " pw)")
+	end
+	if #lines == 0 then
+		lines = { "Aucun joueur..." }
+	end
+	leaderboardLabel.Text = table.concat(lines, "\n")
+end)
+
 local cardBar = Instance.new("ScrollingFrame")
 cardBar.Size = UDim2.new(0, 660, 0, 78)
 cardBar.Position = UDim2.new(0.5, -330, 1, -166)
@@ -1260,6 +1536,8 @@ local cardColors = {
 	Lab = Color3.fromRGB(80, 150, 190),
 	Barracks = Color3.fromRGB(70, 100, 70),
 	TankFactory = Color3.fromRGB(60, 80, 60),
+	Heliport = Color3.fromRGB(80, 110, 140),
+	Airport = Color3.fromRGB(100, 120, 160),
 	DefenseTower = Color3.fromRGB(110, 90, 110),
 }
 
@@ -1327,7 +1605,7 @@ cancelButton.MouseButton1Click:Connect(function()
 	infoLabel.Text = "Choisis un batiment, puis ACHETER, et clique sur ta parcelle."
 end)
 
-local sidePanel = makePanel(gui, UDim2.new(0, 200, 0, 420), UDim2.new(1, -210, 0.5, -210))
+local sidePanel = makePanel(gui, UDim2.new(0, 200, 0, 620), UDim2.new(1, -210, 0.5, -310))
 
 makeLabel(sidePanel, "RECRUTEMENT", UDim2.new(1, -10, 0, 22), UDim2.new(0, 5, 0, 4), {
 	TextColor3 = Color3.fromRGB(140, 190, 255),
@@ -1335,12 +1613,14 @@ makeLabel(sidePanel, "RECRUTEMENT", UDim2.new(1, -10, 0, 22), UDim2.new(0, 5, 0,
 
 local recruitButtons = {
 	{ "+10 soldats (500$)", "Soldier", 10, UDim2.new(0, 8, 0, 30) },
-	{ "+50 soldats (2500$)", "Soldier", 50, UDim2.new(0, 8, 0, 68) },
-	{ "+1 tank (400$)", "Tank", 1, UDim2.new(0, 8, 0, 106) },
-	{ "+5 tanks (2000$)", "Tank", 5, UDim2.new(0, 8, 0, 144) },
+	{ "+50 soldats (2500$)", "Soldier", 50, UDim2.new(0, 8, 0, 66) },
+	{ "+1 tank (400$)", "Tank", 1, UDim2.new(0, 8, 0, 102) },
+	{ "+5 tanks (2000$)", "Tank", 5, UDim2.new(0, 8, 0, 138) },
+	{ "+1 helico (1000$)", "Heli", 1, UDim2.new(0, 8, 0, 174) },
+	{ "+1 jet (2500$)", "Jet", 1, UDim2.new(0, 8, 0, 210) },
 }
 for _, item in ipairs(recruitButtons) do
-	local button = makeButton(sidePanel, item[1], UDim2.new(1, -16, 0, 34), item[4], Color3.fromRGB(70, 100, 150))
+	local button = makeButton(sidePanel, item[1], UDim2.new(1, -16, 0, 32), item[4], Color3.fromRGB(70, 100, 150))
 	button.TextScaled = false
 	button.TextSize = 14
 	button.MouseButton1Click:Connect(function()
@@ -1348,14 +1628,14 @@ for _, item in ipairs(recruitButtons) do
 	end)
 end
 
-makeLabel(sidePanel, "RECHERCHE", UDim2.new(1, -10, 0, 22), UDim2.new(0, 5, 0, 186), {
+makeLabel(sidePanel, "RECHERCHE", UDim2.new(1, -10, 0, 22), UDim2.new(0, 5, 0, 248), {
 	TextColor3 = Color3.fromRGB(120, 220, 160),
 })
 
-local upgradeNames = { "IncomeBoost", "ArmyPower", "UnlockTanks" }
+local upgradeNames = { "IncomeBoost", "ArmyPower", "UnlockTanks", "UnlockHelis", "UnlockJets" }
 for index, upgradeName in ipairs(upgradeNames) do
 	local def = Config.Upgrades[upgradeName]
-	local button = makeButton(sidePanel, upgradeName .. " (" .. def.BaseCost .. " pts)", UDim2.new(1, -16, 0, 34), UDim2.new(0, 8, 0, 212 + (index - 1) * 38), Color3.fromRGB(60, 120, 90))
+	local button = makeButton(sidePanel, upgradeName .. " (" .. def.BaseCost .. " pts)", UDim2.new(1, -16, 0, 32), UDim2.new(0, 8, 0, 274 + (index - 1) * 36), Color3.fromRGB(60, 120, 90))
 	button.TextScaled = false
 	button.TextSize = 13
 	button.MouseButton1Click:Connect(function()
@@ -1363,13 +1643,13 @@ for index, upgradeName in ipairs(upgradeNames) do
 	end)
 end
 
-makeLabel(sidePanel, "ATTAQUER", UDim2.new(1, -10, 0, 22), UDim2.new(0, 5, 0, 332), {
+makeLabel(sidePanel, "ATTAQUER", UDim2.new(1, -10, 0, 22), UDim2.new(0, 5, 0, 460), {
 	TextColor3 = Color3.fromRGB(255, 140, 140),
 })
 
 local playerList = Instance.new("ScrollingFrame")
-playerList.Size = UDim2.new(1, -16, 0, 66)
-playerList.Position = UDim2.new(0, 8, 0, 354)
+playerList.Size = UDim2.new(1, -16, 0, 150)
+playerList.Position = UDim2.new(0, 8, 0, 482)
 playerList.BackgroundTransparency = 1
 playerList.BorderSizePixel = 0
 playerList.CanvasSize = UDim2.new(0, 0, 0, 0)

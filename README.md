@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v2
+# Mini City Wars (Roblox) — v3
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -10,17 +10,19 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 3. Menu **File > Open from File...** et selectionne `MiniCityWars.rbxlx`
 4. **F5** pour tester en solo, ou **File > Publish to Roblox** pour jouer a plusieurs
 
-## Nouveautes v2
+## Nouveautes v3
 
-- **11 batiments modeles en 3D** (toits, portes, cheminees, drapeaux, domes...)
-- **Systeme de RECHERCHE** : Labo de recherche, ameliorations revenus/puissance, deblocage des tanks
-- **Nouveaux batiments** : Appartement, Supermarche, Centrale electrique (+10% revenus), Labo, Usine de Tanks, Tour de Defense
-- **Tanks** (400$, 100 puissance) via Recherche + Usine de Tanks
-- **Tour de defense** (+30 defense chaque)
-- **Evenements aleatoires** toutes les 2 min 30 : Pluie d'argent, Percee scientifique, Tempete, Foire commerciale (revenus x2), Raid de pillards, Don anonyme
-- **Panneau ADMIN** : actif pour le createur du jeu (et en test Studio) — +argent, +soldats, +tanks, +recherche, declencher un event, tout nettoyer
-  - Pour ajouter un admin : mets son pseudo dans `BuildingConfig` > `Config.AdminUsernames`
-- **Gros bouton ACHETER** + barre de batiments defilante + HUD complet (Argent / Population / Soldats / Tanks / Recherche)
+- **Sauvegarde de la progression** (DataStore) : argent, unites, recherche et ameliorations sauvegardes a la deconnexion
+- **Nouvelles unites** : Helicoptere (1000$, 250 puissance), Jet de chasse (2500$, 700 puissance)
+- **Nouveaux batiments** : Heliport (1200$), Aeroport (3000$ avec petit avion 3D)
+- **Classement global en direct** (top 5 par argent + puissance, mis a jour toutes les 10s)
+- **Codes bonus** : panneau en bas a gauche. Codes actifs :
+  - `CITY500` = +500$
+  - `RECHERCHE10` = +10 points de recherche
+  - `TANKGIFT` = +1 tank gratuit
+  - `AIRFORCE` = +2 helicopteres
+  - Ajoute tes propres codes dans `BuildingConfig` > `Config.Codes`
+- Ajouts v2 : 13 batiments 3D, recherche, tanks, evenements aleatoires, panneau admin, gros bouton ACHETER
 
 ## Gameplay
 
@@ -36,10 +38,14 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 | Labo | 700$ | +1 point de recherche / 5s |
 | Caserne | 300$ | Debloque les soldats (50$) |
 | Usine de Tanks | 1500$ | Debloque les tanks (400$, requiert Recherche) |
+| Heliport | 1200$ | Debloque les helicopteres (1000$, requiert Recherche) |
+| Aeroport | 3000$ | Debloque les jets (2500$, requiert Recherche) |
 | Tour de Defense | 800$ | +30 defense |
 
 - Revenus toutes les 2 secondes, les batiments doivent toucher une route
-- Ameliorations de recherche : +8% revenus/niveau, +10% puissance/niveau, deblocage tanks
-- Attaque : puissance (soldats + tanks + tours + population) vs defense adverse.
-  Victoire = vol de 25% de l'argent, destruction de 3 batiments. Cooldown 45s.
-- Demolition : rembourse 50%
+- Ameliorations de recherche : +8% revenus/niveau, +10% puissance/niveau, deblocage tanks/helicos/jets
+- Attaque : puissance (toutes unites + tours + population) vs defense adverse.
+  Victoire = vol de 25% de l'argent + destruction de 3 batiments. Defaite = moitie de l'armee perdue. Cooldown 45s.
+- Evenements aleatoires toutes les 2 min 30 : Pluie d'argent, Percee scientifique, Tempete, Foire commerciale (x2 revenus), Raid de pillards, Don anonyme
+- Panneau ADMIN actif pour le createur du jeu (et en test Studio). Ajoute des admins dans `Config.AdminUsernames`
+- Progression sauvegardee automatiquement (activer "Enable Studio Access to API Services" pour tester la sauvegarde en Studio)

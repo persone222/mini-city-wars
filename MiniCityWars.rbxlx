@@ -162,12 +162,143 @@ Config.Buildings = {
 		NeedsRoad = true,
 		Desc = "+30 defense",
 	},
+	Stadium = {
+		Price = 2500,
+		IncomePct = 0.05,
+		CostWood = 6,
+		NeedsRoad = true,
+		Desc = "+5% revenus (bonheur)",
+	},
+	School = {
+		Price = 1200,
+		Research = 2,
+		NeedsRoad = true,
+		Desc = "+2 recherche / cycle",
+	},
+	University = {
+		Price = 3500,
+		CostWood = 8,
+		NeedsRoad = true,
+		Desc = "Recherche x2 (avec Ecole)",
+	},
+	FireStation = {
+		Price = 1500,
+		FireProtection = true,
+		NeedsRoad = true,
+		Desc = "-50% degats des evenements",
+	},
+	PoliceStation = {
+		Price = 1800,
+		PoliceProtection = true,
+		NeedsRoad = true,
+		Desc = "Protege des pillards",
+	},
+	Bank = {
+		Price = 4000,
+		BankBoost = 0.10,
+		NeedsRoad = true,
+		Desc = "+10% revenus, cible des attaques",
+	},
+	Seaport = {
+		Price = 5000,
+		Trade = 8,
+		CostWood = 5,
+		NeedsRoad = true,
+		Desc = "+8$/cycle par allie",
+	},
+	CivilAirport = {
+		Price = 4500,
+		Income = 25,
+		NeedsRoad = true,
+		Desc = "Tourisme : +25$/cycle",
+	},
+	Church = {
+		Price = 1000,
+		IncomePct = 0.02,
+		NeedsRoad = true,
+		Desc = "+2% revenus (bonheur)",
+	},
+	Mall = {
+		Price = 3000,
+		Income = 30,
+		WeekendBoost = true,
+		NeedsRoad = true,
+		Desc = "+30$, x1.5 le week-end",
+	},
+	Farm = {
+		Price = 700,
+		Food = 30,
+		NeedsRoad = true,
+		Desc = "+30 soldats max",
+	},
+	GasStation = {
+		Price = 900,
+		TankDiscount = 0.25,
+		NeedsRoad = true,
+		Desc = "Prix des tanks -25%",
+	},
+	Hotel = {
+		Price = 2200,
+		HotelIncome = true,
+		CostWood = 5,
+		NeedsRoad = true,
+		Desc = "Revenus selon population",
+	},
+	Museum = {
+		Price = 2600,
+		Research = 1,
+		CostWood = 5,
+		NeedsRoad = true,
+		Desc = "+1 recherche / cycle",
+	},
+	Barracks2 = {
+		Price = 2000,
+		SoldierCap = 100,
+		NeedsRoad = true,
+		Desc = "+100 soldats max",
+	},
+	GoldMine = {
+		Price = 8000,
+		Income = 80,
+		NeedsRoad = true,
+		Desc = "+80$/cycle (cher)",
+	},
+	Sawmill = {
+		Price = 1100,
+		Wood = 2,
+		NeedsRoad = true,
+		Desc = "+2 bois / cycle",
+	},
+	Dam = {
+		Price = 9000,
+		IncomeBoost = 0.20,
+		CostWood = 10,
+		NeedsRoad = true,
+		Desc = "+20% revenus (energie)",
+	},
+	WindTurbine = {
+		Price = 600,
+		IncomeBoost = 0.03,
+		NeedsRoad = true,
+		Desc = "+3% revenus (ecolo)",
+	},
+	Bunker = {
+		Price = 3500,
+		MoneyProtection = true,
+		CostWood = 8,
+		NeedsRoad = true,
+		Desc = "-50% argent pille",
+	},
 }
 
 Config.BuildingOrder = {
 	"Road", "SmallHouse", "Apartment", "Cafe", "Supermarket", "Park",
 	"Factory", "PowerPlant", "Hospital", "Lab", "Barracks", "TankFactory",
 	"Heliport", "Airport", "DefenseTower",
+	"Stadium", "School", "University", "FireStation", "PoliceStation",
+	"Bank", "Seaport", "CivilAirport", "Church", "Mall", "Farm",
+	"GasStation", "Hotel", "Museum", "Barracks2", "GoldMine", "Sawmill",
+	"Dam", "WindTurbine", "Bunker",
 }
 
 Config.Upgrades = {
@@ -517,6 +648,22 @@ local function countActivated(player, data, statName)
 	return count
 end
 
+local function countActivatedSum(player, data, statName)
+	local total = 0
+	for key, buildingName in pairs(data.cells) do
+		local def = Config.Buildings[buildingName]
+		if def and def[statName] then
+			local gx, gz = key:match("^(-?%d+),(-?%d+)$")
+			gx = tonumber(gx)
+			gz = tonumber(gz)
+			if gx and gz and (not def.NeedsRoad or hasNeighborRoad(data, gx, gz)) then
+				total = total + def[statName]
+			end
+		end
+	end
+	return total
+end
+
 local function armyPower(player, data)
 	local multiplier = 1 + 0.10 * (data.upgrades.ArmyPower or 0)
 	local total = 0
@@ -570,7 +717,12 @@ local function saveData(player, data)
 		Research = data.research or 0,
 		Upgrades = data.upgrades or {},
 		LastSave = os.time(),
+		Wood = 0,
 	}
+	local woodStat = getStat(player, "Wood")
+	if woodStat then
+		payload.Wood = woodStat.Value
+	end
 	local money = getStat(player, "Money")
 	if money then
 		payload.Money = money.Value
@@ -653,6 +805,7 @@ local function createPlot(player)
 		{ "Heli", 0 },
 		{ "Jet", 0 },
 		{ "Research", plots[player].research },
+		{ "Wood", (saved and saved.Wood) or 0 },
 	}
 	for _, stat in ipairs(stats) do
 		local value = Instance.new("IntValue")
@@ -1076,6 +1229,128 @@ local function removeBuilding(data, key, buildingName)
 	end
 end
 
+local function basicBuilder(modelName, baseSize, wallColor, wallMaterial, roofSize, roofColor, roofMaterial)
+	return function(pos)
+		local model = Instance.new("Model")
+		model.Name = modelName
+		newPart({
+			Name = "Main", Size = baseSize, Position = pos + V(0, baseSize.Y / 2 + 0.2, 0),
+			Color = wallColor, Material = wallMaterial, Parent = model,
+		})
+		newPart({
+			Name = "Roof", Size = roofSize, Position = pos + V(0, baseSize.Y + 1, 0),
+			Color = roofColor, Material = roofMaterial, Parent = model,
+		})
+		return model
+	end
+end
+
+Builders.School = basicBuilder("School", V(9, 5, 9), C(180, 90, 70), Enum.Material.Brick, V(10, 1, 10), C(120, 60, 50), Enum.Material.Slate)
+Builders.University = basicBuilder("University", V(11, 7, 11), C(200, 190, 170), Enum.Material.Marble, V(11.5, 1, 11.5), C(90, 70, 60), Enum.Material.Slate)
+Builders.FireStation = basicBuilder("FireStation", V(9, 5, 9), C(200, 50, 40), Enum.Material.SmoothPlastic, V(10, 1, 10), C(150, 40, 35), Enum.Material.Slate)
+Builders.PoliceStation = basicBuilder("PoliceStation", V(9, 5, 9), C(60, 80, 160), Enum.Material.SmoothPlastic, V(10, 1, 10), C(40, 55, 120), Enum.Material.Slate)
+Builders.Bank = basicBuilder("Bank", V(10, 7, 10), C(190, 180, 150), Enum.Material.Marble, V(10.5, 1, 10.5), C(120, 110, 90), Enum.Material.Slate)
+Builders.CivilAirport = basicBuilder("CivilAirport", V(11, 4, 11), C(220, 220, 230), Enum.Material.SmoothPlastic, V(12, 0.6, 12), C(80, 140, 220), Enum.Material.SmoothPlastic)
+Builders.Mall = basicBuilder("Mall", V(11, 5, 11), C(230, 180, 200), Enum.Material.SmoothPlastic, V(11.5, 1, 11.5), C(160, 120, 140), Enum.Material.Slate)
+Builders.Farm = basicBuilder("Farm", V(9, 4, 9), C(200, 60, 50), Enum.Material.WoodPlanks, V(10, 1, 10), C(120, 80, 60), Enum.Material.Wood)
+Builders.Hotel = basicBuilder("Hotel", V(9, 9, 9), C(150, 170, 200), Enum.Material.Glass, V(9.5, 0.8, 9.5), C(110, 130, 160), Enum.Material.Slate)
+Builders.Museum = basicBuilder("Museum", V(10, 6, 10), C(220, 210, 190), Enum.Material.Marble, V(10.5, 1, 10.5), C(100, 90, 80), Enum.Material.Slate)
+Builders.Barracks2 = basicBuilder("Barracks2", V(10, 4, 10), C(90, 110, 70), Enum.Material.WoodPlanks, V(11, 1, 11), C(60, 80, 50), Enum.Material.Wood)
+Builders.GoldMine = basicBuilder("GoldMine", V(9, 5, 9), C(130, 100, 60), Enum.Material.Rock, V(9.5, 1, 9.5), C(90, 70, 40), Enum.Material.Rock)
+Builders.Sawmill = basicBuilder("Sawmill", V(10, 5, 10), C(160, 120, 70), Enum.Material.WoodPlanks, V(11, 1, 11), C(110, 80, 50), Enum.Material.Wood)
+Builders.Bunker = basicBuilder("Bunker", V(10, 2.5, 10), C(110, 115, 110), Enum.Material.Concrete, V(8, 1, 8), C(90, 95, 90), Enum.Material.Concrete)
+Builders.Seaport = basicBuilder("Seaport", V(11, 1, 11), C(140, 120, 90), Enum.Material.WoodPlanks, V(5, 4, 4), C(190, 90, 60), Enum.Material.SmoothPlastic)
+
+Builders.Stadium = function(pos)
+	local model = Instance.new("Model")
+	model.Name = "Stadium"
+	newPart({
+		Name = "Main", Size = V(11, 1, 11), Position = pos + V(0, 0.7, 0),
+		Color = C(80, 160, 90), Material = Enum.Material.Grass, Parent = model,
+	})
+	newPart({
+		Name = "Ring", Size = V(11.5, 3, 11.5), Position = pos + V(0, 2.7, 0),
+		Color = C(240, 240, 240), Material = Enum.Material.SmoothPlastic, Transparency = 0.4, Parent = model,
+	})
+	return model
+end
+
+Builders.Church = function(pos)
+	local model = Instance.new("Model")
+	model.Name = "Church"
+	newPart({
+		Name = "Main", Size = V(8, 6, 8), Position = pos + V(0, 3.2, 0),
+		Color = C(230, 225, 215), Material = Enum.Material.Marble, Parent = model,
+	})
+	newPart({
+		Name = "Steeple", Size = V(2, 8, 2), Position = pos + V(0, 10, 0),
+		Color = C(210, 200, 190), Material = Enum.Material.Marble, Parent = model,
+	})
+	newPart({
+		Name = "Cross", Size = V(0.6, 2.4, 0.6), Position = pos + V(0, 15.2, 0),
+		Color = C(255, 230, 120), Material = Enum.Material.Metal, Parent = model,
+	})
+	return model
+end
+
+Builders.GasStation = function(pos)
+	local model = Instance.new("Model")
+	model.Name = "GasStation"
+	newPart({
+		Name = "Main", Size = V(6, 4, 5), Position = pos + V(-2, 2.2, 0),
+		Color = C(230, 230, 230), Material = Enum.Material.SmoothPlastic, Parent = model,
+	})
+	newPart({
+		Name = "Canopy", Size = V(9, 0.5, 9), Position = pos + V(2, 5, 0),
+		Color = C(220, 60, 50), Material = Enum.Material.SmoothPlastic, Parent = model,
+	})
+	newPart({
+		Name = "Pole1", Size = V(0.4, 5, 0.4), Position = pos + V(-1.5, 2.5, 3.5),
+		Color = C(120, 120, 120), Material = Enum.Material.Metal, Parent = model,
+	})
+	newPart({
+		Name = "Pole2", Size = V(0.4, 5, 0.4), Position = pos + V(5.5, 2.5, -3.5),
+		Color = C(120, 120, 120), Material = Enum.Material.Metal, Parent = model,
+	})
+	return model
+end
+
+Builders.Dam = function(pos)
+	local model = Instance.new("Model")
+	model.Name = "Dam"
+	newPart({
+		Name = "Main", Size = V(11, 8, 5), Position = pos + V(0, 4.2, -3),
+		Color = C(150, 150, 155), Material = Enum.Material.Concrete, Parent = model,
+	})
+	newPart({
+		Name = "Water", Size = V(11, 5, 5), Position = pos + V(0, 2.7, 3),
+		Color = C(60, 120, 200), Material = Enum.Material.Glass, Transparency = 0.3, Parent = model,
+	})
+	return model
+end
+
+Builders.WindTurbine = function(pos)
+	local model = Instance.new("Model")
+	model.Name = "WindTurbine"
+	newPart({
+		Name = "Pole", Size = V(1, 12, 1), Position = pos + V(0, 6.2, 0),
+		Color = C(240, 240, 245), Material = Enum.Material.Metal, Parent = model,
+	})
+	newPart({
+		Name = "Blade1", Size = V(0.4, 6, 0.4), Position = pos + V(0, 12, 3),
+		Color = C(255, 255, 255), Material = Enum.Material.SmoothPlastic, Parent = model,
+	})
+	newPart({
+		Name = "Blade2", Size = V(0.4, 6, 0.4), Position = pos + V(2.6, 10.5, 0),
+		Color = C(255, 255, 255), Material = Enum.Material.SmoothPlastic, Parent = model,
+	})
+	newPart({
+		Name = "Blade3", Size = V(0.4, 6, 0.4), Position = pos + V(-2.6, 10.5, 0),
+		Color = C(255, 255, 255), Material = Enum.Material.SmoothPlastic, Parent = model,
+	})
+	return model
+end
+
 local BOT_NAME = Config.BotCity and Config.BotCity.Name or "NeutralCity"
 local botData = nil
 
@@ -1197,12 +1472,25 @@ BuildRequest.OnServerEvent:Connect(function(player, name, gx, gz)
 		notify(player, "Le batiment doit toucher une route !")
 		return
 	end
+	if def.CostWood then
+		local wood = getStat(player, "Wood")
+		if not wood or wood.Value < def.CostWood then
+			notify(player, "Pas assez de bois (" .. def.CostWood .. " requis) ! Construis une Scierie.")
+			return
+		end
+	end
 	if money.Value < def.Price then
 		notify(player, "Pas assez d'argent (" .. def.Price .. "$).")
 		return
 	end
 
 	money.Value = money.Value - def.Price
+	if def.CostWood then
+		local wood = getStat(player, "Wood")
+		if wood then
+			wood.Value = wood.Value - def.CostWood
+		end
+	end
 	placeBuilding(player, data, def, gx, gz, name)
 
 	if name == "Road" then
@@ -1236,6 +1524,9 @@ ArmyRequest.OnServerEvent:Connect(function(player, unitName, count)
 	if not unitDef or not requirement then return end
 
 	local cap = Config.UnitCaps[unitName] or 100
+	if unitName == "Soldier" then
+		cap = cap + countActivated(player, data, "SoldierCap") + countActivated(player, data, "Food")
+	end
 	count = math.min(count, cap)
 
 	local money = getStat(player, "Money")
@@ -1252,6 +1543,10 @@ ArmyRequest.OnServerEvent:Connect(function(player, unitName, count)
 	end
 
 	local cost = count * unitDef.Price
+	if unitName == "Tank" then
+		local discount = math.min(0.5, countActivatedSum(player, data, "TankDiscount"))
+		cost = math.floor(cost * (1 - discount))
+	end
 	if money.Value < cost then
 		notify(player, "Pas assez d'argent (" .. cost .. "$).")
 		return
@@ -1483,6 +1778,13 @@ AttackRequest.OnServerEvent:Connect(function(player, targetName)
 	if myPower > theirPower then
 		local targetMoney = getStat(target, "Money")
 		local stolen = targetMoney and math.floor(targetMoney.Value * 0.25) or 0
+		local targetBanks = countActivated(target, targetData, "BankBoost")
+		if targetBanks > 0 then
+			stolen = math.floor(stolen * (1 + 0.25 * targetBanks))
+		end
+		if countActivated(target, targetData, "MoneyProtection") > 0 then
+			stolen = math.floor(stolen * 0.5)
+		end
 		if targetMoney then
 			targetMoney.Value = targetMoney.Value - stolen
 		end
@@ -1543,11 +1845,15 @@ local function runRandomEvent(forced)
 			end
 		end
 	elseif eventName == "Storm" then
-		EventUpdate:FireAllClients("TEMPETE", "Reparations obligatoires : -10% d'argent pour tous !")
+		EventUpdate:FireAllClients("TEMPETE", "Reparations obligatoires : -10% d'argent pour tous ! (-50% avec Pompier)")
 		for player, data in pairs(plots) do
 			local money = getStat(player, "Money")
 			if money then
-				money.Value = math.max(0, money.Value - math.floor(money.Value * 0.10))
+				local lossPct = 0.10
+				if countActivated(player, data, "FireProtection") > 0 then
+					lossPct = lossPct * 0.5
+				end
+				money.Value = math.max(0, money.Value - math.floor(money.Value * lossPct))
 			end
 		end
 	elseif eventName == "TradeFair" then
@@ -1571,13 +1877,24 @@ local function runRandomEvent(forced)
 			end
 			EventUpdate:FireAllClients("RAID DE PILLARDS", pick.player.Name .. " a repousse le raid et gagne 200$ !")
 		else
-			local money = getStat(pick.player, "Money")
-			local lost = 0
-			if money then
-				lost = math.floor(money.Value * 0.20)
-				money.Value = money.Value - lost
+			if countActivated(pick.player, pick.data, "PoliceProtection") > 0 then
+				local money = getStat(pick.player, "Money")
+				if money then
+					money.Value = money.Value + 150
+				end
+				EventUpdate:FireAllClients("RAID DE PILLARDS", pick.player.Name .. " a repousse le raid grace a sa Poste de Police ! +150$")
+			else
+				local money = getStat(pick.player, "Money")
+				local lost = 0
+				if money then
+					lost = math.floor(money.Value * 0.20)
+					if countActivated(pick.player, pick.data, "MoneyProtection") > 0 then
+						lost = math.floor(lost * 0.5)
+					end
+					money.Value = money.Value - lost
+				end
+				EventUpdate:FireAllClients("RAID DE PILLARDS", pick.player.Name .. " s'est fait piller " .. lost .. "$ ! Construisez Police ou Bunker !")
 			end
-			EventUpdate:FireAllClients("RAID DE PILLARDS", pick.player.Name .. " s'est fait piller " .. lost .. "$ ! Construisez des Tours de Defense !")
 		end
 	elseif eventName == "AnonymousGift" then
 		local candidates = {}
@@ -1751,13 +2068,24 @@ task.spawn(function()
 					end
 					EventUpdate:FireAllClients("VILLE NEUTRE", pick.player.Name .. " a repousse un raid de la Ville Neutre et gagne 150$ !")
 				else
-					local money = getStat(pick.player, "Money")
-					local lost = 0
-					if money then
-						lost = math.floor(money.Value * 0.15)
-						money.Value = money.Value - lost
+					if countActivated(pick.player, pick.data, "PoliceProtection") > 0 then
+						local money = getStat(pick.player, "Money")
+						if money then
+							money.Value = money.Value + 150
+						end
+						EventUpdate:FireAllClients("VILLE NEUTRE", pick.player.Name .. " a repousse le raid grace a sa Poste de Police ! +150$")
+					else
+						local money = getStat(pick.player, "Money")
+						local lost = 0
+						if money then
+							lost = math.floor(money.Value * 0.15)
+							if countActivated(pick.player, pick.data, "MoneyProtection") > 0 then
+								lost = math.floor(lost * 0.5)
+							end
+							money.Value = money.Value - lost
+						end
+						EventUpdate:FireAllClients("VILLE NEUTRE", "La Ville Neutre a raid " .. pick.player.Name .. " (-" .. lost .. "$) ! Construisez Police ou Bunker !")
 					end
-					EventUpdate:FireAllClients("VILLE NEUTRE", "La Ville Neutre a raid " .. pick.player.Name .. " (-" .. lost .. "$) ! Renforcez vos defenses !")
 				end
 			end
 		end
@@ -1781,15 +2109,33 @@ task.spawn(function()
 						gx = tonumber(gx)
 						gz = tonumber(gz)
 						if gx and gz and (not def.NeedsRoad or hasNeighborRoad(data, gx, gz)) then
-							income = income + def.Income
+							local inc = def.Income
+							if def.WeekendBoost then
+								local wd = os.date("*t").wday
+								if wd == 1 or wd == 7 then
+									inc = inc * 1.5
+								end
+							end
+							income = income + inc
 						end
 					end
 				end
 				if income > 0 then
-					local powerPlants = countActivated(player, data, "IncomeBoost")
-					local boost = math.min(0.5, powerPlants * (Config.Buildings.PowerPlant.IncomeBoost or 0.10))
-					local parks = countActivated(player, data, "IncomePct")
-					boost = boost + math.min(0.3, parks * (Config.Buildings.Park.IncomePct or 0.03))
+					local boost = math.min(0.8, countActivatedSum(player, data, "IncomeBoost"))
+					boost = boost + math.min(0.5, countActivatedSum(player, data, "IncomePct"))
+					boost = boost + math.min(0.3, countActivatedSum(player, data, "BankBoost"))
+					local allyCount = 0
+					for _ in pairs(data.allies) do
+						allyCount = allyCount + 1
+					end
+					if allyCount > 0 then
+						income = income + countActivatedSum(player, data, "Trade") * allyCount
+					end
+					local popStat = getStat(player, "Population")
+					local hotels = countActivated(player, data, "HotelIncome")
+					if hotels > 0 and popStat and popStat.Value > 0 then
+						income = income + math.floor(popStat.Value * 0.4) * hotels
+					end
 					local multiplier = (1 + boost) * (1 + 0.08 * (data.upgrades.IncomeBoost or 0))
 					multiplier = multiplier * weatherIncomeMult
 					if os.clock() < data.fairUntil then
@@ -1805,11 +2151,26 @@ task.spawn(function()
 			end
 		end
 
+		if elapsed % 2 == 0 then
+			for player, data in pairs(plots) do
+				local sawmills = countActivated(player, data, "Wood")
+				if sawmills > 0 then
+					local wood = getStat(player, "Wood")
+					if wood then
+						wood.Value = wood.Value + sawmills * (Config.Buildings.Sawmill.Wood or 2)
+					end
+				end
+			end
+		end
+
 		if elapsed % Config.ResearchCycle == 0 then
 			for player, data in pairs(plots) do
 				local labs = countActivated(player, data, "Research")
 				if labs > 0 then
 					local gained = labs * Config.ResearchPerLab
+					if countActivated(player, data, "University") > 0 and countActivated(player, data, "School") > 0 then
+						gained = gained * 2
+					end
 					local weather = Config.Weathers[weatherIndex]
 					if weather and weather.Name == "Storm" then
 						gained = gained * 2
@@ -2237,6 +2598,26 @@ local cardColors = {
 	Heliport = Color3.fromRGB(80, 110, 140),
 	Airport = Color3.fromRGB(100, 120, 160),
 	DefenseTower = Color3.fromRGB(110, 90, 110),
+	Stadium = Color3.fromRGB(80, 160, 90),
+	School = Color3.fromRGB(180, 90, 70),
+	University = Color3.fromRGB(200, 190, 170),
+	FireStation = Color3.fromRGB(200, 50, 40),
+	PoliceStation = Color3.fromRGB(60, 80, 160),
+	Bank = Color3.fromRGB(190, 180, 150),
+	Seaport = Color3.fromRGB(70, 110, 140),
+	CivilAirport = Color3.fromRGB(150, 180, 220),
+	Church = Color3.fromRGB(230, 225, 215),
+	Mall = Color3.fromRGB(230, 180, 200),
+	Farm = Color3.fromRGB(170, 130, 60),
+	GasStation = Color3.fromRGB(220, 60, 50),
+	Hotel = Color3.fromRGB(150, 170, 200),
+	Museum = Color3.fromRGB(220, 210, 190),
+	Barracks2 = Color3.fromRGB(90, 110, 70),
+	GoldMine = Color3.fromRGB(200, 170, 60),
+	Sawmill = Color3.fromRGB(160, 120, 70),
+	Dam = Color3.fromRGB(120, 140, 160),
+	WindTurbine = Color3.fromRGB(210, 230, 240),
+	Bunker = Color3.fromRGB(110, 115, 110),
 }
 
 local function refreshCardColors()

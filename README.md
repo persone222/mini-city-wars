@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v8
+# Mini City Wars (Roblox) — v9
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -9,6 +9,21 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 2. Ouvre **Roblox Studio**
 3. Menu **File > Open from File...** et selectionne `MiniCityWars.rbxlx`
 4. **F5** pour tester en solo, ou **File > Publish to Roblox** pour jouer a plusieurs
+
+## Nouveautes v9
+
+- **20 NOUVEAUX BATIMENTS** (35 au total !) avec effets uniques :
+  - **Stade** (+5% revenus, bonheur) · **Ecole** (+2 recherche/cycle) · **Universite** (recherche x2 si tu as une Ecole)
+  - **Pompier** (-50% degats des evenements) · **Poste de police** (repousse les raids de pillards, +150$)
+  - **Banque** (+10% revenus mais l'attaquant vole +25% par banque) · **Bunker** (-50% argent pille)
+  - **Port maritime** (+8$/cycle par allie) · **Aeroport civil** (tourisme +25$/cycle) · **Eglise** (+2% revenus)
+  - **Centre commercial** (+30$, x1.5 le week-end !) · **Hotel** (revenus selon ta population) · **Musee** (+1 recherche/cycle)
+  - **Ferme** (+30 soldats max) · **Grande caserne** (+100 soldats max) · **Station-service** (tanks -25%)
+  - **Mine d'or** (+80$/cycle, tres chere) · **Barrage** (+20% revenus) · **Eolienne** (+3% revenus, pas chere)
+- **NOUVELLE RESSOURCE : LE BOIS** ! Compteur "Wood" dans les stats, produite par la **Scierie** (+2/cycle).
+  Les batiments avances (Stade, Universite, Banque... non) demandent du bois : Hotel, Musee, Port, Bunker, Barrage...
+- Chaque nouveau batiment a son **modele 3D unique** : eolienne avec pales, eglise avec clocher et croix, barrage, station-service avec auvent, stade...
+- Les pillards et la Ville Neutre sont contrés par la **Police** et le **Bunker** ; la **Banque** vous rend plus rentable mais plus vulnerable.
 
 ## Nouveautes v8
 

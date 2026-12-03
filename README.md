@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v9
+# Mini City Wars (Roblox) — v10
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -9,6 +9,36 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 2. Ouvre **Roblox Studio**
 3. Menu **File > Open from File...** et selectionne `MiniCityWars.rbxlx`
 4. **F5** pour tester en solo, ou **File > Publish to Roblox** pour jouer a plusieurs
+
+## Nouveautes v10
+
+### Economie & ressources
+- **Nourriture** : les Fermes en produisent (+3/cycle), ton armee en consomme ! Si tu es a court : FAMINE, des soldats desertent
+- **Energie** : Centrale (+10), Eolienne (+4), Barrage (+25) la produisent ; usines, banques, musee... en consomment. Manque d'energie = rien de casse, mais surveille ton solde
+- **Impots reglables** (MENU > ECONOMIE) : Faibles (-15% revenus, immigration) / Normales / Elevees (+20% revenus, les citoyens partent)
+- **Inflation** : au-dela de 1M$ tes revenus -20%, au-dela de 5M$ -40%
+- **Interets bancaires** : avec une Banque, +2% de ton argent toutes les 10s (max +1000$)
+- **Prets** : emprunte 5000$ (MENU), remboursement auto de 200$/cycle (6000$ au total)
+- **Marche noir** (600$) : 55% +15 soldats, 25% +1 tank... 20% ARNAQUE !
+- **Bonus quotidien croissant** : +500$ x ta serie de jours consecutifs (max 5000$)
+- **Taxes de guerre** : chaque victoire rapporte +500$ supplementaires
+
+### Militaire & combat
+- **5 nouvelles unites** : Artillerie (1500$), Sous-marin (3000$, surprise : defense ennemie -25%), Navire de guerre (5000$), General (10000$, +10% puissance d'armee chacun, max 3), Mercenaires (40$ mais ils desertent peu a peu !)
+- **Munitions** : achete-en dans MILITAIRE (25$ piece), chaque attaque en coute 10
+- **Missile balistique** (8000$ + 5 mun.) : detruit 2 batiments ennemis d'un coup !
+- **Radar (nouveau batiment)** : 50% de chance d'intercepter un missile ou un espion
+- **Espion** (2000$) : vole les infos detaillees de l'ennemi (argent, unites, puissance)
+- **Saboteur** (3000$) : desactive une tour de defense ou un Radar ennemi
+- **Occupation** : 35% de chance apres une victoire d'occuper la ville ennemie 60s et de toucher 20% de ses revenus
+- **Capitulation** : la ville occupee peut payer 3000$ pour arreter le tribut (MENU)
+- **Indemnite de reconstruction** : quand tes batiments sont detruits, tu recuperes 25% de leur valeur
+- La **defense automatique** existe deja : tes Tours + armee ripostent seuls
+
+### IA & solo
+- **3 BOTS avec personnalites** : Village tranquille (Batisseur, facile), Cite marchande (Commercant, moyen), Empire rouge (Agressif, difficile !)
+- Chaque bot grandit a sa vitesse, raid selon sa personnalite et a sa couleur de sol
+- Les bots sont allies entre eux (ils ne s'attaquent jamais)
 
 ## Nouveautes v9
 

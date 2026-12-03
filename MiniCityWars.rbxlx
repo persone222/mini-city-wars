@@ -60,6 +60,11 @@ Config.UnitStats = {
 	Tank = { Price = 400, Power = 100 },
 	Heli = { Price = 1000, Power = 250 },
 	Jet = { Price = 2500, Power = 700 },
+	Artillery = { Price = 1500, Power = 400 },
+	Submarine = { Price = 3000, Power = 600 },
+	Warship = { Price = 5000, Power = 1000 },
+	General = { Price = 10000, Power = 500 },
+	Mercenary = { Price = 40, Power = 10 },
 }
 
 Config.UnitRequirements = {
@@ -67,6 +72,11 @@ Config.UnitRequirements = {
 	Tank = { Building = "TankFactory", Upgrade = "UnlockTanks" },
 	Heli = { Building = "Heliport", Upgrade = "UnlockHelis" },
 	Jet = { Building = "Airport", Upgrade = "UnlockJets" },
+	Artillery = { Building = "Barracks2", Upgrade = nil },
+	Submarine = { Building = "Seaport", Upgrade = nil },
+	Warship = { Building = "Seaport", Upgrade = nil },
+	General = { Building = "Barracks", Upgrade = nil },
+	Mercenary = { Building = "Barracks", Upgrade = nil },
 }
 
 Config.UnitCaps = {
@@ -74,7 +84,26 @@ Config.UnitCaps = {
 	Tank = 50,
 	Heli = 30,
 	Jet = 20,
+	Artillery = 40,
+	Submarine = 25,
+	Warship = 15,
+	General = 3,
+	Mercenary = 150,
 }
+
+Config.AmmoPrice = 25
+Config.AttackAmmoCost = 10
+Config.MissilePrice = 8000
+Config.MissileAmmoCost = 5
+Config.SpyPrice = 2000
+Config.SabotagePrice = 3000
+Config.WarTax = 500
+Config.LoanAmount = 5000
+Config.LoanDebt = 6000
+Config.BlackMarketPrice = 600
+Config.DailyBase = 500
+Config.DailyCap = 5000
+Config.SurrenderPrice = 3000
 
 Config.Buildings = {
 	Road = {
@@ -127,8 +156,9 @@ Config.Buildings = {
 	PowerPlant = {
 		Price = 900,
 		IncomeBoost = 0.10,
+		EnergyProd = 10,
 		NeedsRoad = true,
-		Desc = "+10% revenus (global)",
+		Desc = "+10% revenus, +10 energie",
 	},
 	Lab = {
 		Price = 700,
@@ -228,8 +258,9 @@ Config.Buildings = {
 	Farm = {
 		Price = 700,
 		Food = 30,
+		FoodProd = 3,
 		NeedsRoad = true,
-		Desc = "+30 soldats max",
+		Desc = "+30 soldats max, +3 nourriture",
 	},
 	GasStation = {
 		Price = 900,
@@ -272,15 +303,24 @@ Config.Buildings = {
 	Dam = {
 		Price = 9000,
 		IncomeBoost = 0.20,
+		EnergyProd = 25,
 		CostWood = 10,
 		NeedsRoad = true,
-		Desc = "+20% revenus (energie)",
+		Desc = "+20% revenus, +25 energie",
 	},
 	WindTurbine = {
 		Price = 600,
 		IncomeBoost = 0.03,
+		EnergyProd = 4,
 		NeedsRoad = true,
-		Desc = "+3% revenus (ecolo)",
+		Desc = "+3% revenus, +4 energie",
+	},
+	Radar = {
+		Price = 2500,
+		AntiMissile = true,
+		EnergyUse = 2,
+		NeedsRoad = true,
+		Desc = "50% chance d'intercepter un missile",
 	},
 	Bunker = {
 		Price = 3500,
@@ -298,7 +338,24 @@ Config.BuildingOrder = {
 	"Stadium", "School", "University", "FireStation", "PoliceStation",
 	"Bank", "Seaport", "CivilAirport", "Church", "Mall", "Farm",
 	"GasStation", "Hotel", "Museum", "Barracks2", "GoldMine", "Sawmill",
-	"Dam", "WindTurbine", "Bunker",
+	"Dam", "WindTurbine", "Bunker", "Radar",
+}
+
+Config.EnergyUseOverrides = nil
+for _, buildingName in ipairs({ "Factory", "Supermarket", "Mall", "Museum", "Bank", "University", "Hotel", "CivilAirport", "Seaport", "Stadium", "GoldMine", "Hospital", "Lab" }) do
+	local def = Config.Buildings[buildingName]
+	if def then
+		def.EnergyUse = 2
+		if buildingName == "Mall" or buildingName == "GoldMine" then
+			def.EnergyUse = 4
+		end
+	end
+end
+
+Config.Bots = {
+	{ Name = "Village tranquille", Personality = "Batisseur", GrowInterval = 12, RaidInterval = 240, PowerMult = 0.6, StartBuildings = 6 },
+	{ Name = "Cite marchande", Personality = "Commercant", GrowInterval = 15, RaidInterval = 200, PowerMult = 1.0, StartBuildings = 8 },
+	{ Name = "Empire rouge", Personality = "Agressif", GrowInterval = 18, RaidInterval = 70, PowerMult = 1.6, StartBuildings = 10 },
 }
 
 Config.Upgrades = {
@@ -466,13 +523,18 @@ return Config
 <string name="Name">WorldUpdate</string>
 </Properties>
 </Item>
+<Item class="RemoteEvent" referent="RBX22">
+<Properties>
+<string name="Name">EconomyRequest</string>
+</Properties>
 </Item>
 </Item>
-<Item class="ServerScriptService" referent="RBX22">
+</Item>
+<Item class="ServerScriptService" referent="RBX23">
 <Properties>
 <string name="Name">ServerScriptService</string>
 </Properties>
-<Item class="Script" referent="RBX23">
+<Item class="Script" referent="RBX24">
 <Properties>
 <string name="Name">GameManager</string>
 <ProtectedString name="Source"><![CDATA[
@@ -499,6 +561,7 @@ local EventUpdate = Remotes:WaitForChild("EventUpdate")
 local LeaderboardUpdate = Remotes:WaitForChild("LeaderboardUpdate")
 local TravelRequest = Remotes:WaitForChild("TravelRequest")
 local WorldUpdate = Remotes:WaitForChild("WorldUpdate")
+local EconomyRequest = Remotes:WaitForChild("EconomyRequest")
 
 local saveStore = nil
 pcall(function()
@@ -666,6 +729,10 @@ end
 
 local function armyPower(player, data)
 	local multiplier = 1 + 0.10 * (data.upgrades.ArmyPower or 0)
+	local generals = getStat(player, "General")
+	if generals and generals.Value > 0 then
+		multiplier = multiplier + 0.10 * generals.Value
+	end
 	local total = 0
 	for unitName, unitDef in pairs(Config.UnitStats) do
 		local stat = getStat(player, unitName)
@@ -718,10 +785,16 @@ local function saveData(player, data)
 		Upgrades = data.upgrades or {},
 		LastSave = os.time(),
 		Wood = 0,
+		Food = 0,
+		Energy = 0,
+		Ammo = data.ammo or 0,
+		Debt = data.debt or 0,
 	}
-	local woodStat = getStat(player, "Wood")
-	if woodStat then
-		payload.Wood = woodStat.Value
+	for _, resName in ipairs({ "Wood", "Food", "Energy" }) do
+		local resStat = getStat(player, resName)
+		if resStat then
+			payload[resName] = resStat.Value
+		end
 	end
 	local money = getStat(player, "Money")
 	if money then
@@ -785,6 +858,13 @@ local function createPlot(player)
 		usedCodes = {},
 		allies = {},
 		missions = {},
+		ammo = 0,
+		debt = 0,
+		tax = 1,
+		lastDaily = 0,
+		dailyStreak = 0,
+		tributeUntil = 0,
+		tributeTo = nil,
 	}
 
 	local leaderstats = Instance.new("Folder")
@@ -806,6 +886,8 @@ local function createPlot(player)
 		{ "Jet", 0 },
 		{ "Research", plots[player].research },
 		{ "Wood", (saved and saved.Wood) or 0 },
+		{ "Food", (saved and saved.Food) or 0 },
+		{ "Energy", (saved and saved.Energy) or 0 },
 	}
 	for _, stat in ipairs(stats) do
 		local value = Instance.new("IntValue")
@@ -827,6 +909,12 @@ local function createPlot(player)
 
 	leaderstats.Parent = player
 
+	if saved and type(saved.Ammo) == "number" and saved.Ammo > 0 then
+		plots[player].ammo = math.floor(saved.Ammo)
+	end
+	if saved and type(saved.Debt) == "number" and saved.Debt > 0 then
+		plots[player].debt = math.floor(saved.Debt)
+	end
 	if saved and type(saved.LastSave) == "number" then
 		local away = os.time() - saved.LastSave
 		if away < 0 then away = 0 end
@@ -1351,76 +1439,56 @@ Builders.WindTurbine = function(pos)
 	return model
 end
 
-local BOT_NAME = Config.BotCity and Config.BotCity.Name or "NeutralCity"
-local botData = nil
+local BOTS_ENABLED = Config.BotCity and Config.BotCity.Enabled
+local bots = {}
 
-local function placeBotBuilding(name, gx, gz)
-	local def = Config.Buildings[name]
-	if not def or not Builders[name] then return end
-	local ground = botData.origin + Vector3.new(gx * CELL, 0, gz * CELL)
-	local model = Builders[name](ground)
-	attachLabel(model, name, def.Population and 14 or 10)
-	model.Parent = botData.folder
-	botData.cells[gx .. "," .. gz] = name
+local function findBotByName(name)
+	for _, bot in ipairs(bots) do
+		if bot.def.Name == name then
+			return bot
+		end
+	end
+	return nil
 end
 
-local function botBuildingCount()
+local function placeBotBuilding(bot, name, gx, gz)
+	local def = Config.Buildings[name]
+	if not def or not Builders[name] then return end
+	local ground = bot.origin + Vector3.new(gx * CELL, 0, gz * CELL)
+	local model = Builders[name](ground)
+	attachLabel(model, name, def.Population and 14 or 10)
+	model.Parent = bot.folder
+	bot.cells[gx .. "," .. gz] = name
+end
+
+local function botBuildingCount(bot)
 	local count = 0
-	for _ in pairs(botData.cells) do
+	for _ in pairs(bot.cells) do
 		count = count + 1
 	end
 	return count
 end
 
-local function botPower()
-	if not botData then return 0 end
-	local count = botBuildingCount()
+local function botPower(bot)
+	local count = botBuildingCount(bot)
 	local towers = 0
-	for _, name in pairs(botData.cells) do
+	for _, name in pairs(bot.cells) do
 		if name == "DefenseTower" then
 			towers = towers + 1
 		end
 	end
 	local soldiers = 20 + count * 8
 	local tanks = math.floor(count / 4)
-	return towers * 30 + soldiers * 10 + tanks * 100 + count * 5
+	return (towers * 30 + soldiers * 10 + tanks * 100 + count * 5) * (bot.def.PowerMult or 1)
 end
 
-local function createBotCity()
-	if not Config.BotCity or not Config.BotCity.Enabled then return end
-	local origin = Vector3.new(-PLOT_SPACING, 0, 0)
-	local folder = Instance.new("Folder")
-	folder.Name = "Plot_NeutralCity"
-
-	local base = Instance.new("Part")
-	base.Name = "Base"
-	base.Anchored = true
-	base.Size = Vector3.new(PLOT_WORLD, 2, PLOT_WORLD)
-	base.Position = origin + Vector3.new(0, -1, 0)
-	base.Color = Color3.fromRGB(120, 120, 128)
-	base.Material = Enum.Material.Concrete
-	base.TopSurface = Enum.SurfaceType.Smooth
-	base.Parent = folder
-	folder.Parent = workspace
-
-	botData = { origin = origin, folder = folder, cells = {} }
-
-	for gx = -3, 3 do
-		placeBotBuilding("Road", gx, 0)
-	end
-	placeBotBuilding("SmallHouse", -2, 1)
-	placeBotBuilding("Cafe", 0, 1)
-	placeBotBuilding("Barracks", 2, 1)
-	placeBotBuilding("DefenseTower", 0, -1)
-end
-
-local function destroyBotBuildings(amount)
+local function destroyBotBuildings(bot, amount)
 	local removed = 0
-	for key, buildingName in pairs(botData.cells) do
+	for key, buildingName in pairs(bot.cells) do
 		if removed >= amount then break end
 		if buildingName ~= "Road" then
-			botData.cells[key] = nil
-			for _, child in ipairs(botData.folder:GetChildren()) do
+			bot.cells[key] = nil
+			for _, child in ipairs(bot.folder:GetChildren()) do
 				if child:IsA("Model") and child.Name == buildingName then
 					child:Destroy()
 					break
@@ -1428,6 +1496,56 @@ local function destroyBotBuildings(amount)
 			end
 			removed = removed + 1
 		end
+	end
+end
+
+local function createBots()
+	if not BOTS_ENABLED then return end
+	for i, botDef in ipairs(Config.Bots or {}) do
+		local origin = Vector3.new(-i * PLOT_SPACING, 0, 0)
+		local folder = Instance.new("Folder")
+		folder.Name = "Plot_" .. botDef.Name
+
+		local base = Instance.new("Part")
+		base.Name = "Base"
+		base.Anchored = true
+		base.Size = Vector3.new(PLOT_WORLD, 2, PLOT_WORLD)
+		base.Position = origin + Vector3.new(0, -1, 0)
+		if botDef.Personality == "Agressif" then
+			base.Color = Color3.fromRGB(130, 60, 55)
+		elseif botDef.Personality == "Commercant" then
+			base.Color = Color3.fromRGB(120, 130, 90)
+		else
+			base.Color = Color3.fromRGB(120, 120, 128)
+		end
+		base.Material = Enum.Material.Concrete
+		base.TopSurface = Enum.SurfaceType.Smooth
+		base.Parent = folder
+		folder.Parent = workspace
+
+		local bot = { def = botDef, origin = origin, folder = folder, cells = {}, lastRaid = os.clock(), lastGrow = os.clock() }
+		bots[i] = bot
+
+		for gx = -3, 3 do
+			placeBotBuilding(bot, "Road", gx, 0)
+		end
+		local placed = 0
+		local guard = 0
+		while placed < (botDef.StartBuildings or 8) and guard < 200 do
+			guard = guard + 1
+			local gx = math.random(-3, 3)
+			local gz = math.random(-3, 3)
+			local key = gx .. "," .. gz
+			if not bot.cells[key] then
+				local pick = Config.BuildingOrder[math.random(1, #Config.BuildingOrder)]
+				local def = Config.Buildings[pick]
+				if def and (not def.NeedsRoad or hasNeighborRoad(bot, gx, gz)) then
+					placeBotBuilding(bot, pick, gx, gz)
+					placed = placed + 1
+				end
+			end
+		end
+		placeBotBuilding(bot, "DefenseTower", 0, -1)
 	end
 end
 
@@ -1518,6 +1636,21 @@ ArmyRequest.OnServerEvent:Connect(function(player, unitName, count)
 	if not data then return end
 	count = math.floor(tonumber(count) or 0)
 	if count < 1 then return end
+
+	if unitName == "Ammo" then
+		count = math.min(count, 999)
+		local cost = count * (Config.AmmoPrice or 25)
+		local moneyA = getStat(player, "Money")
+		if not moneyA then return end
+		if moneyA.Value < cost then
+			notify(player, "Pas assez d'argent pour les munitions (" .. cost .. "$).")
+			return
+		end
+		moneyA.Value = moneyA.Value - cost
+		data.ammo = (data.ammo or 0) + count
+		notify(player, "+" .. count .. " munitions ! (total : " .. data.ammo .. ")")
+		return
+	end
 
 	local unitDef = Config.UnitStats[unitName]
 	local requirement = Config.UnitRequirements[unitName]
@@ -1714,9 +1847,202 @@ MissionClaim.OnServerEvent:Connect(function(player, index)
 	sendMissions(player, data)
 end)
 
-AttackRequest.OnServerEvent:Connect(function(player, targetName)
+EconomyRequest.OnServerEvent:Connect(function(player, cmd, value)
+	local data = plots[player]
+	if not data or type(cmd) ~= "string" then return end
+	local money = getStat(player, "Money")
+	if not money then return end
+
+	if cmd == "Tax" then
+		local level = math.floor(tonumber(value) or 1)
+		if level < 0 or level > 2 then return end
+		data.tax = level
+		local names = { "Faibles (-15% revenus, +immigration)", "Normales", "Elevees (+20% revenus, depart des citoyens)" }
+		notify(player, "Impots : " .. names[level + 1])
+	elseif cmd == "Loan" then
+		if (data.debt or 0) > 0 then
+			notify(player, "Tu as deja un pret en cours (reste : " .. data.debt .. "$) !")
+			return
+		end
+		data.debt = Config.LoanDebt or 6000
+		money.Value = money.Value + (Config.LoanAmount or 5000)
+		notify(player, "Pret de " .. (Config.LoanAmount or 5000) .. "$ accorde ! Remboursement auto de 200$/cycle (total " .. data.debt .. "$).")
+	elseif cmd == "Repay" then
+		local amount = math.floor(tonumber(value) or 0)
+		if (data.debt or 0) <= 0 then
+			notify(player, "Tu n'as aucun pret !")
+			return
+		end
+		amount = math.min(amount, data.debt, money.Value)
+		if amount <= 0 then return end
+		data.debt = data.debt - amount
+		money.Value = money.Value - amount
+		notify(player, "Rembourse " .. amount .. "$ (reste : " .. data.debt .. "$).")
+	elseif cmd == "Daily" then
+		local now = os.time()
+		if now - (data.lastDaily or 0) < 86400 then
+			local remaining = 86400 - (now - (data.lastDaily or 0))
+			notify(player, "Bonus deja recupere ! Reviens dans " .. math.ceil(remaining / 3600) .. "h.")
+			return
+		end
+		if now - (data.lastDaily or 0) < 172800 then
+			data.dailyStreak = (data.dailyStreak or 0) + 1
+		else
+			data.dailyStreak = 1
+		end
+		data.lastDaily = now
+		local bonus = math.min(Config.DailyCap or 5000, (Config.DailyBase or 500) * data.dailyStreak)
+		money.Value = money.Value + bonus
+		notify(player, "Bonus quotidien x" .. data.dailyStreak .. " : +" .. bonus .. "$ ! Reviens chaque jour pour plus.")
+	elseif cmd == "BlackMarket" then
+		if money.Value < (Config.BlackMarketPrice or 600) then
+			notify(player, "Le marche noir coute " .. (Config.BlackMarketPrice or 600) .. "$ !")
+			return
+		end
+		money.Value = money.Value - (Config.BlackMarketPrice or 600)
+		local roll = math.random(1, 100)
+		if roll <= 55 then
+			local soldiers = getStat(player, "Soldier")
+			if soldiers then
+				soldiers.Value = soldiers.Value + 15
+			end
+			notify(player, "Marche noir : +15 soldats a prix casse !")
+		elseif roll <= 80 then
+			local tanks = getStat(player, "Tank")
+			if tanks then
+				tanks.Value = tanks.Value + 1
+			end
+			notify(player, "Marche noir : +1 tank a prix casse !")
+		else
+			money.Value = math.max(0, money.Value - 300)
+			notify(player, "ARNAQUE ! Le marchand a disparu avec ton argent... (-300$)")
+		end
+	elseif cmd == "Surrender" then
+		if not (data.tributeUntil and os.clock() < data.tributeUntil) then
+			notify(player, "Ta ville n'est pas occupee !")
+			return
+		end
+		if money.Value < (Config.SurrenderPrice or 3000) then
+			notify(player, "La capitulation coute " .. (Config.SurrenderPrice or 3000) .. "$ !")
+			return
+		end
+		money.Value = money.Value - (Config.SurrenderPrice or 3000)
+		data.tributeUntil = 0
+		data.tributeTo = nil
+		notify(player, "Capitulation payee ! Tu ne paies plus de tribut.")
+	end
+end)
+
+AttackRequest.OnServerEvent:Connect(function(player, action, targetName)
 	local data = plots[player]
 	if not data then return end
+	if type(action) ~= "string" then return end
+	if action == "Missile" or action == "Spy" or action == "Sabotage" then
+		if type(targetName) ~= "string" then return end
+		local specialBot = findBotByName(targetName)
+		local specialTarget = Players:FindFirstChild(targetName)
+		local specialData = specialBot and nil or (specialTarget and plots[specialTarget])
+		if specialTarget == player then return end
+		if not specialBot and not specialData then return end
+
+		if action == "Missile" then
+			if (data.ammo or 0) < (Config.MissileAmmoCost or 5) then
+				notify(player, "Il te faut " .. (Config.MissileAmmoCost or 5) .. " munitions pour un missile !")
+				return
+			end
+			local money = getStat(player, "Money")
+			if not money or money.Value < Config.MissilePrice then
+				notify(player, "Le missile coute " .. Config.MissilePrice .. "$ !")
+				return
+			end
+			data.ammo = data.ammo - (Config.MissileAmmoCost or 5)
+			money.Value = money.Value - Config.MissilePrice
+			local shielded = false
+			if specialData and countActivated(specialTarget, specialData, "AntiMissile") > 0 then
+				if math.random(1, 2) == 1 then
+					shielded = true
+				end
+			end
+			if shielded then
+				notify(player, "Missile INTERCEPTE par le Radar de " .. targetName .. " !")
+				if specialTarget then
+					notify(specialTarget, "Ton Radar a intercepte un missile de " .. player.Name .. " !")
+				end
+				return
+			end
+			local destroyed = 0
+			if specialBot then
+				destroyBotBuildings(specialBot, 2)
+				destroyed = 2
+			else
+				for key, buildingName in pairs(specialData.cells) do
+					if destroyed >= 2 then break end
+					if buildingName ~= "Road" then
+						removeBuilding(specialData, key, buildingName)
+						destroyed = destroyed + 1
+					end
+				end
+			end
+			EventUpdate:FireAllClients("MISSILE !", player.Name .. " a lance un missile sur " .. targetName .. " (" .. destroyed .. " batiments detruits) !")
+		elseif action == "Spy" then
+			local money = getStat(player, "Money")
+			if not money or money.Value < Config.SpyPrice then
+				notify(player, "L'espion coute " .. Config.SpyPrice .. "$ !")
+				return
+			end
+			money.Value = money.Value - Config.SpyPrice
+			if specialData and countActivated(specialTarget, specialData, "AntiMissile") > 0 and math.random(1, 2) == 1 then
+				notify(player, "Espion attrape par le Radar de " .. targetName .. " ! Argent perdu.")
+				return
+			end
+			if specialBot then
+				notify(player, "ESPIONNAGE " .. targetName .. " : " .. botBuildingCount(specialBot) .. " batiments, puissance " .. math.floor(botPower(specialBot)) .. ".")
+			else
+				local tMoney = getStat(specialTarget, "Money")
+				local line = ""
+				for unitName in pairs(Config.UnitStats) do
+					local uStat = getStat(specialTarget, unitName)
+					if uStat and uStat.Value > 0 then
+						line = line .. unitName .. ":" .. uStat.Value .. " "
+					end
+				end
+				notify(player, "ESPIONNAGE " .. targetName .. " : " .. (tMoney and tMoney.Value or 0) .. "$ | " .. line .. "| pw " .. math.floor(armyPower(specialTarget, specialData)))
+			end
+		elseif action == "Sabotage" then
+			local money = getStat(player, "Money")
+			if not money or money.Value < Config.SabotagePrice then
+				notify(player, "Le saboteur coute " .. Config.SabotagePrice .. "$ !")
+				return
+			end
+			money.Value = money.Value - Config.SabotagePrice
+			if specialData and countActivated(specialTarget, specialData, "AntiMissile") > 0 and math.random(1, 2) == 1 then
+				notify(player, "Saboteur attrape par le Radar de " .. targetName .. " !")
+				return
+			end
+			if specialBot then
+				destroyBotBuildings(specialBot, 1)
+				notify(player, "Sabotage reussi ! Un batiment de " .. targetName .. " detruit.")
+			else
+				local done = false
+				for key, buildingName in pairs(specialData.cells) do
+					if buildingName == "DefenseTower" or buildingName == "Radar" then
+						removeBuilding(specialData, key, buildingName)
+						done = true
+						break
+					end
+				end
+				if done then
+					notify(player, "Sabotage reussi ! Une defense de " .. targetName .. " desactivee.")
+					notify(specialTarget, player.Name .. " a sabote une de tes defenses !")
+				else
+					notify(player, "Sabotage rate : pas de tour de defense chez " .. targetName .. ".")
+				end
+			end
+		end
+		return
+	end
+
+	local targetName = action
 	if type(targetName) ~= "string" then return end
 
 	if os.clock() - data.lastAttack < Config.AttackCooldown then
@@ -1725,22 +2051,29 @@ AttackRequest.OnServerEvent:Connect(function(player, targetName)
 		return
 	end
 
-	if targetName == BOT_NAME and botData then
+	local attackedBot = findBotByName(targetName)
+	if attackedBot then
 		data.lastAttack = os.clock()
 		local army = getStat(player, "Soldier")
 		if not army or army.Value < 1 then
 			notify(player, "Tu n'as aucune armee ! Recrute des soldats.")
 			return
 		end
+		local ammoCost = Config.AttackAmmoCost or 10
+		if (data.ammo or 0) < ammoCost then
+			notify(player, "Il te faut " .. ammoCost .. " munitions ! Achete-en dans la fenetre MILITAIRE.")
+			return
+		end
+		data.ammo = data.ammo - ammoCost
 		local myPower = defensePower(player, data)
-		if myPower > botPower() then
-			local reward = 200 + botBuildingCount() * 60
+		if myPower > botPower(attackedBot) then
+			local reward = 200 + botBuildingCount(attackedBot) * 60 + (Config.WarTax or 500)
 			local money = getStat(player, "Money")
 			if money then
 				money.Value = money.Value + reward
 			end
-			destroyBotBuildings(2)
-			EventUpdate:FireAllClients("VILLE NEUTRE", player.Name .. " a pille la Ville Neutre (+" .. reward .. "$) !")
+			destroyBotBuildings(attackedBot, 2)
+			EventUpdate:FireAllClients("VILLE NEUTRE", player.Name .. " a pille " .. attackedBot.def.Name .. " (+" .. reward .. "$) !")
 		else
 			for unitName in pairs(Config.UnitStats) do
 				local stat = getStat(player, unitName)
@@ -1748,8 +2081,8 @@ AttackRequest.OnServerEvent:Connect(function(player, targetName)
 					stat.Value = math.floor(stat.Value / 2)
 				end
 			end
-			notify(player, "DEFAITE... La Ville Neutre etait trop forte ! Recrute plus d'unites.")
-			EventUpdate:FireAllClients("VILLE NEUTRE", player.Name .. " a ete repousse par la Ville Neutre !")
+			notify(player, "DEFAITE... " .. attackedBot.def.Name .. " etait trop fort ! Recrute plus d'unites.")
+			EventUpdate:FireAllClients("VILLE NEUTRE", player.Name .. " a ete repousse par " .. attackedBot.def.Name .. " !")
 		end
 		return
 	end
@@ -1770,10 +2103,21 @@ AttackRequest.OnServerEvent:Connect(function(player, targetName)
 		return
 	end
 
+	local ammoCost = Config.AttackAmmoCost or 10
+	if (data.ammo or 0) < ammoCost then
+		notify(player, "Il te faut " .. ammoCost .. " munitions pour attaquer ! Achete-en dans la fenetre MILITAIRE.")
+		return
+	end
+	data.ammo = data.ammo - ammoCost
+
 	data.lastAttack = os.clock()
 
 	local myPower = defensePower(player, data)
 	local theirPower = defensePower(target, targetData)
+	local subs = getStat(player, "Submarine")
+	if subs and subs.Value > 0 then
+		theirPower = theirPower * 0.75
+	end
 
 	if myPower > theirPower then
 		local targetMoney = getStat(target, "Money")
@@ -1809,8 +2153,34 @@ AttackRequest.OnServerEvent:Connect(function(player, targetName)
 			end
 		end
 
+		if money then
+			money.Value = money.Value + (Config.WarTax or 500)
+		end
+
+		local refund = 0
+		for key, buildingName in pairs(targetData.cells) do
+			local bDef = Config.Buildings[buildingName]
+			if bDef and buildingName ~= "Road" then
+				refund = refund + math.floor(bDef.Price * 0.25)
+			end
+		end
+		refund = math.floor(refund * 0.25)
+		if refund > 0 then
+			local tMoney2 = getStat(target, "Money")
+			if tMoney2 then
+				tMoney2.Value = tMoney2.Value + refund
+			end
+		end
+
+		if math.random(1, 100) <= 35 then
+			targetData.tributeUntil = os.clock() + 60
+			targetData.tributeTo = player.Name
+			notify(target, "Ta ville est OCCUPEE pendant 60s ! Tu paies un tribut... (Capitule pour 3000$ dans le MENU)")
+			notify(player, "Tu as OCCUPE " .. targetName .. " ! Tu recevras 20% de ses revenus pendant 60s.")
+		end
+
 		progressMission(player, data, "WinAttack", 1)
-		notify(player, "VICTOIRE ! Tu as pille " .. stolen .. "$ a " .. targetName .. ".")
+		notify(player, "VICTOIRE ! Tu as pille " .. stolen .. "$ + " .. (Config.WarTax or 500) .. "$ de taxes de guerre a " .. targetName .. ".")
 		notify(target, player.Name .. " a attaque ta ville ! Tu perds la moitie de ton armee et " .. stolen .. "$.")
 	else
 		for unitName in pairs(Config.UnitStats) do
@@ -1978,7 +2348,7 @@ for _, player in ipairs(Players:GetPlayers()) do
 	createPlot(player)
 end
 
-createBotCity()
+createBots()
 applyWeather(1)
 
 game:BindToClose(function()
@@ -2005,14 +2375,14 @@ TravelRequest.OnServerEvent:Connect(function(player, target)
 		if data then
 			destination = data.origin + Vector3.new(0, 8, 120)
 		end
-	elseif target == BOT_NAME then
-		if botData then
-			destination = botData.origin + Vector3.new(0, 8, 120)
-		else
-			notify(player, "La Ville Neutre n'existe pas !")
-			return
-		end
 	else
+		local targetBot = findBotByName(target)
+		if targetBot then
+			destination = targetBot.origin + Vector3.new(0, 8, 120)
+		end
+	end
+	if not destination then
+		local targetPlayer = nil
 		local targetPlayer = nil
 		for other in pairs(plots) do
 			if other.Name == target then
@@ -2033,18 +2403,21 @@ end)
 
 task.spawn(function()
 	while true do
-		task.wait(Config.BotCity and Config.BotCity.GrowInterval or 15)
-		if botData then
-			local gx = math.random(-HALF, HALF - 1)
-			local gz = math.random(-HALF, HALF - 1)
-			local key = gx .. "," .. gz
-			if not botData.cells[key] then
-				local pick = Config.BuildingOrder[math.random(1, #Config.BuildingOrder)]
-				local def = Config.Buildings[pick]
-				if not def.NeedsRoad or hasNeighborRoad(botData, gx, gz) then
-					placeBotBuilding(pick, gx, gz)
-				elseif math.random(1, 2) == 1 then
-					placeBotBuilding("Road", gx, gz)
+		task.wait(5)
+		for _, bot in ipairs(bots) do
+			if os.clock() - bot.lastGrow >= (bot.def.GrowInterval or 15) then
+				bot.lastGrow = os.clock()
+				local gx = math.random(-HALF, HALF - 1)
+				local gz = math.random(-HALF, HALF - 1)
+				local key = gx .. "," .. gz
+				if not bot.cells[key] then
+					local pick = Config.BuildingOrder[math.random(1, #Config.BuildingOrder)]
+					local def = Config.Buildings[pick]
+					if not def.NeedsRoad or hasNeighborRoad(bot, gx, gz) then
+						placeBotBuilding(bot, pick, gx, gz)
+					elseif math.random(1, 2) == 1 then
+						placeBotBuilding(bot, "Road", gx, gz)
+					end
 				end
 			end
 		end
@@ -2053,38 +2426,41 @@ end)
 
 task.spawn(function()
 	while true do
-		task.wait(Config.BotCity and Config.BotCity.RaidInterval or 90)
-		if botData then
-			local candidates = {}
-			for player, data in pairs(plots) do
-				table.insert(candidates, { player = player, data = data })
-			end
-			if #candidates > 0 then
-				local pick = candidates[math.random(1, #candidates)]
-				if defensePower(pick.player, pick.data) >= botPower() then
-					local money = getStat(pick.player, "Money")
-					if money then
-						money.Value = money.Value + 150
-					end
-					EventUpdate:FireAllClients("VILLE NEUTRE", pick.player.Name .. " a repousse un raid de la Ville Neutre et gagne 150$ !")
-				else
-					if countActivated(pick.player, pick.data, "PoliceProtection") > 0 then
+		task.wait(5)
+		for _, bot in ipairs(bots) do
+			if os.clock() - bot.lastRaid >= (bot.def.RaidInterval or 90) then
+				bot.lastRaid = os.clock()
+				local candidates = {}
+				for player, data in pairs(plots) do
+					table.insert(candidates, { player = player, data = data })
+				end
+				if #candidates > 0 then
+					local pick = candidates[math.random(1, #candidates)]
+					if defensePower(pick.player, pick.data) >= botPower(bot) then
 						local money = getStat(pick.player, "Money")
 						if money then
 							money.Value = money.Value + 150
 						end
-						EventUpdate:FireAllClients("VILLE NEUTRE", pick.player.Name .. " a repousse le raid grace a sa Poste de Police ! +150$")
+						EventUpdate:FireAllClients(bot.def.Name, pick.player.Name .. " a repousse un raid et gagne 150$ !")
 					else
-						local money = getStat(pick.player, "Money")
-						local lost = 0
-						if money then
-							lost = math.floor(money.Value * 0.15)
-							if countActivated(pick.player, pick.data, "MoneyProtection") > 0 then
-								lost = math.floor(lost * 0.5)
+						if countActivated(pick.player, pick.data, "PoliceProtection") > 0 then
+							local money = getStat(pick.player, "Money")
+							if money then
+								money.Value = money.Value + 150
 							end
-							money.Value = money.Value - lost
+							EventUpdate:FireAllClients(bot.def.Name, pick.player.Name .. " a repousse le raid grace a sa Poste de Police ! +150$")
+						else
+							local money = getStat(pick.player, "Money")
+							local lost = 0
+							if money then
+								lost = math.floor(money.Value * 0.15)
+								if countActivated(pick.player, pick.data, "MoneyProtection") > 0 then
+									lost = math.floor(lost * 0.5)
+								end
+								money.Value = money.Value - lost
+							end
+							EventUpdate:FireAllClients(bot.def.Name, bot.def.Name .. " a raid " .. pick.player.Name .. " (-" .. lost .. "$) ! Construisez Police ou Bunker !")
 						end
-						EventUpdate:FireAllClients("VILLE NEUTRE", "La Ville Neutre a raid " .. pick.player.Name .. " (-" .. lost .. "$) ! Construisez Police ou Bunker !")
 					end
 				end
 			end
@@ -2138,6 +2514,16 @@ task.spawn(function()
 					end
 					local multiplier = (1 + boost) * (1 + 0.08 * (data.upgrades.IncomeBoost or 0))
 					multiplier = multiplier * weatherIncomeMult
+					local moneyNow = getStat(player, "Money")
+					if moneyNow then
+						if moneyNow.Value > 5000000 then
+							multiplier = multiplier * 0.6
+						elseif moneyNow.Value > 1000000 then
+							multiplier = multiplier * 0.8
+						end
+					end
+					local taxMult = { 0.85, 1, 1.2 }
+					multiplier = multiplier * (taxMult[data.tax or 1] or 1)
 					if os.clock() < data.fairUntil then
 						multiplier = multiplier * 2
 					end
@@ -2145,6 +2531,34 @@ task.spawn(function()
 					local money = getStat(player, "Money")
 					if money then
 						money.Value = money.Value + gained
+						if data.debt and data.debt > 0 then
+							local pay = math.min(data.debt, 200)
+							data.debt = data.debt - pay
+							money.Value = math.max(0, money.Value - pay)
+							if data.debt == 0 then
+								notify(player, "Pret rembourse integralement !")
+							end
+						end
+					end
+					if data.tributeUntil and os.clock() < data.tributeUntil and data.tributeTo then
+						local occupier = nil
+						for other in pairs(plots) do
+							if other.Name == data.tributeTo then
+								occupier = other
+								break
+							end
+						end
+						local tribute = math.floor(gained * 0.2)
+						if occupier and tribute > 0 then
+							local occMoney = getStat(occupier, "Money")
+							if occMoney then
+								occMoney.Value = occMoney.Value + tribute
+							end
+							local myMoney2 = getStat(player, "Money")
+							if myMoney2 then
+								myMoney2.Value = math.max(0, myMoney2.Value - tribute)
+							end
+						end
 					end
 					progressMission(player, data, "Earn2000", gained)
 				end
@@ -2158,6 +2572,59 @@ task.spawn(function()
 					local wood = getStat(player, "Wood")
 					if wood then
 						wood.Value = wood.Value + sawmills * (Config.Buildings.Sawmill.Wood or 2)
+					end
+				end
+
+				local foodStat = getStat(player, "Food")
+				if foodStat then
+					local produced = countActivated(player, data, "FoodProd") * 3
+					local armySize = 0
+					for unitName in pairs(Config.UnitStats) do
+						local uStat = getStat(player, unitName)
+						if uStat then
+							armySize = armySize + uStat.Value
+						end
+					end
+					local consumed = math.floor(armySize / 40)
+					foodStat.Value = math.max(0, foodStat.Value + produced - consumed)
+					if foodStat.Value <= 0 and consumed > 0 then
+						local soldiers = getStat(player, "Soldier")
+						if soldiers and soldiers.Value > 5 then
+							soldiers.Value = soldiers.Value - 1
+							notify(player, "FAMINE ! Un soldat est parti (construis des Fermes !)")
+						end
+					end
+				end
+
+				local energyStat = getStat(player, "Energy")
+				if energyStat then
+					local produced = countActivatedSum(player, data, "EnergyProd")
+					local used = countActivatedSum(player, data, "EnergyUse")
+					energyStat.Value = math.max(0, produced - used)
+				end
+
+				local mercStat = getStat(player, "Mercenary")
+				if mercStat and mercStat.Value > 0 and math.random(1, 10) == 1 then
+					mercStat.Value = mercStat.Value - 1
+				end
+			end
+		end
+
+		if elapsed % 10 == 0 then
+			for player, data in pairs(plots) do
+				if countActivated(player, data, "BankBoost") > 0 then
+					local money = getStat(player, "Money")
+					if money and money.Value > 0 then
+						local interest = math.min(1000, math.floor(money.Value * 0.02))
+						money.Value = money.Value + interest
+					end
+				end
+				local pop = getStat(player, "Population")
+				if pop then
+					if (data.tax or 1) == 2 and pop.Value > 0 and math.random(1, 10) == 1 then
+						pop.Value = pop.Value - 1
+					elseif (data.tax or 1) == 0 and math.random(1, 10) == 1 then
+						pop.Value = pop.Value + 1
 					end
 				end
 			end
@@ -2229,14 +2696,17 @@ task.spawn(function()
 					Population = pop and pop.Value or 0,
 					Bot = false,
 					Shield = os.clock() < data.fairUntil,
+					Ammo = data.ammo or 0,
+					Debt = data.debt or 0,
+					Tax = data.tax or 1,
 				})
 			end
-			if botData then
+			for _, bot in ipairs(bots) do
 				table.insert(world, {
-					Name = BOT_NAME,
+					Name = bot.def.Name,
 					Money = 0,
-					Power = botPower(),
-					Buildings = botBuildingCount(),
+					Power = math.floor(botPower(bot)),
+					Buildings = botBuildingCount(bot),
 					Population = 0,
 					Bot = true,
 				})
@@ -2249,15 +2719,15 @@ end)
 </Properties>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX24">
+<Item class="StarterPlayer" referent="RBX25">
 <Properties>
 <string name="Name">StarterPlayer</string>
 </Properties>
-<Item class="StarterPlayerScripts" referent="RBX25">
+<Item class="StarterPlayerScripts" referent="RBX26">
 <Properties>
 <string name="Name">StarterPlayerScripts</string>
 </Properties>
-<Item class="LocalScript" referent="RBX26">
+<Item class="LocalScript" referent="RBX27">
 <Properties>
 <string name="Name">ClientMain</string>
 <ProtectedString name="Source"><![CDATA[
@@ -2281,6 +2751,7 @@ local MissionClaim = Remotes:WaitForChild("MissionClaim")
 local MissionUpdate = Remotes:WaitForChild("MissionUpdate")
 local TravelRequest = Remotes:WaitForChild("TravelRequest")
 local WorldUpdate = Remotes:WaitForChild("WorldUpdate")
+local EconomyRequest = Remotes:WaitForChild("EconomyRequest")
 local Notify = Remotes:WaitForChild("Notify")
 local EventUpdate = Remotes:WaitForChild("EventUpdate")
 local LeaderboardUpdate = Remotes:WaitForChild("LeaderboardUpdate")
@@ -2464,11 +2935,11 @@ for index, def in ipairs(leftDefs) do
 end
 
 -- ============ DROITE : PANNEAU STATS ============
-local statsPanel = makePanel(gui, UDim2.new(0, 200, 0, 170), UDim2.new(1, -208, 0, 8))
+local statsPanel = makePanel(gui, UDim2.new(0, 200, 0, 282), UDim2.new(1, -208, 0, 8))
 makeLabel(statsPanel, "MA VILLE", UDim2.new(1, -10, 0, 20), UDim2.new(0, 5, 0, 2), {
 	TextColor3 = Color3.fromRGB(255, 220, 120),
 })
-local statsOrder = { "Militaire", "Citoyens", "Recherche", "Batiments", "Bouclier" }
+local statsOrder = { "Militaire", "Citoyens", "Recherche", "Batiments", "Bouclier", "Bois", "Nourriture", "Energie", "Munitions" }
 local statsLabels = {}
 for index, statName in ipairs(statsOrder) do
 	statsLabels[statName] = makeLabel(statsPanel, statName .. " : -", UDim2.new(1, -16, 0, 26), UDim2.new(0, 8, 0, 26 + (index - 1) * 28), {
@@ -2492,6 +2963,14 @@ end
 for unitName in pairs(Config.UnitStats) do
 	local stat = leaderstats:WaitForChild(unitName)
 	stat.Changed:Connect(refreshMilitaryStat)
+end
+for _, resName in ipairs({ "Wood", "Food", "Energy" }) do
+	local resStat = leaderstats:WaitForChild(resName)
+	local labelName = resName == "Wood" and "Bois" or (resName == "Food" and "Nourriture" or "Energie")
+	resStat.Changed:Connect(function(value)
+		statsLabels[labelName].Text = labelName .. " : " .. value
+	end)
+	statsLabels[labelName].Text = labelName .. " : " .. resStat.Value
 end
 local researchStat = leaderstats:WaitForChild("Research")
 researchStat.Changed:Connect(function(value)
@@ -2618,6 +3097,7 @@ local cardColors = {
 	Dam = Color3.fromRGB(120, 140, 160),
 	WindTurbine = Color3.fromRGB(210, 230, 240),
 	Bunker = Color3.fromRGB(110, 115, 110),
+	Radar = Color3.fromRGB(90, 130, 180),
 }
 
 local function refreshCardColors()
@@ -2654,8 +3134,8 @@ local militaryLayout = Instance.new("UIListLayout")
 militaryLayout.Padding = UDim.new(0, 8)
 militaryLayout.Parent = militaryScroll
 
-local unitDisplay = { Soldier = "Soldat", Tank = "Tank", Heli = "Helicoptere", Jet = "Jet" }
-local unitOrder = { "Soldier", "Tank", "Heli", "Jet" }
+local unitDisplay = { Soldier = "Soldat", Tank = "Tank", Heli = "Helicoptere", Jet = "Jet", Artillery = "Artillerie", Submarine = "Sous-marin", Warship = "Navire de guerre", General = "General", Mercenary = "Mercenaire" }
+local unitOrder = { "Soldier", "Tank", "Heli", "Jet", "Artillery", "Submarine", "Warship", "General", "Mercenary" }
 
 makeLabel(militaryScroll, "CLASSES (requis + achat rapide)", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
 	TextColor3 = Color3.fromRGB(140, 190, 255),
@@ -2729,6 +3209,11 @@ local recruitButtons = {
 	{ "+5 tanks (2000$)", "Tank", 5 },
 	{ "+1 helico (1000$)", "Heli", 1 },
 	{ "+1 jet (2500$)", "Jet", 1 },
+	{ "+1 artillerie (1500$)", "Artillery", 1 },
+	{ "+1 sous-marin (3000$)", "Submarine", 1 },
+	{ "+1 navire (5000$)", "Warship", 1 },
+	{ "+1 general (10000$)", "General", 1 },
+	{ "+10 mercenaires (400$)", "Mercenary", 10 },
 }
 for _, item in ipairs(recruitButtons) do
 	local button = makeButton(militaryScroll, item[1], UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), Color3.fromRGB(70, 100, 150))
@@ -2746,10 +3231,84 @@ makeLabel(militaryScroll, "ATTAQUER", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0
 })
 
 if Config.BotCity and Config.BotCity.Enabled then
-	local botAttackButton = makeButton(militaryScroll, "Attaquer la Ville Neutre", UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), Color3.fromRGB(200, 120, 40))
-	botAttackButton.TextSize = 14
-	botAttackButton.MouseButton1Click:Connect(function()
-		AttackRequest:FireServer(Config.BotCity.Name or "NeutralCity")
+	for _, botDef in ipairs(Config.Bots or {}) do
+		local botAttackButton = makeButton(militaryScroll, "Attaquer " .. botDef.Name .. " (" .. botDef.Personality .. ")", UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), Color3.fromRGB(200, 120, 40))
+		botAttackButton.TextSize = 14
+		botAttackButton.MouseButton1Click:Connect(function()
+			AttackRequest:FireServer(botDef.Name)
+		end)
+	end
+end
+
+makeLabel(militaryScroll, "MUNITIONS", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(255, 200, 120),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+local ammoRow = Instance.new("Frame")
+ammoRow.Size = UDim2.new(1, -6, 0, 34)
+ammoRow.BackgroundColor3 = Color3.fromRGB(50, 45, 35)
+ammoRow.BorderSizePixel = 0
+local ammoCorner = Instance.new("UICorner")
+ammoCorner.CornerRadius = UDim.new(0, 8)
+ammoCorner.Parent = ammoRow
+ammoRow.Parent = militaryScroll
+local ammoLabel = makeLabel(ammoRow, "Munitions : -", UDim2.new(1, -140, 1, -6), UDim2.new(0, 6, 0, 3), {
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 12,
+	Font = Enum.Font.Gotham,
+})
+ammoLabel.ZIndex = 11
+local ammoBuy10 = makeButton(ammoRow, "+10 (250$)", UDim2.new(0, 62, 0, 24), UDim2.new(1, -132, 0, 5), Color3.fromRGB(180, 140, 50))
+ammoBuy10.ZIndex = 11
+ammoBuy10.TextSize = 11
+ammoBuy10.MouseButton1Click:Connect(function()
+	ArmyRequest:FireServer("Ammo", 10)
+end)
+local ammoBuy50 = makeButton(ammoRow, "+50 (1250$)", UDim2.new(0, 62, 0, 24), UDim2.new(1, -66, 0, 5), Color3.fromRGB(150, 120, 40))
+ammoBuy50.ZIndex = 11
+ammoBuy50.TextSize = 11
+ammoBuy50.MouseButton1Click:Connect(function()
+	ArmyRequest:FireServer("Ammo", 50)
+end)
+
+makeLabel(militaryScroll, "OPERATIONS SPECIALES (cible)", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(255, 140, 140),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+local targetBox = Instance.new("TextBox")
+targetBox.Size = UDim2.new(1, -6, 0, 26)
+targetBox.BackgroundColor3 = Color3.fromRGB(45, 45, 60)
+targetBox.TextColor3 = Color3.new(1, 1, 1)
+targetBox.PlaceholderText = "Nom du joueur ou ville bot..."
+targetBox.PlaceholderColor3 = Color3.fromRGB(140, 140, 150)
+targetBox.Text = ""
+targetBox.TextSize = 13
+targetBox.Font = Enum.Font.Gotham
+targetBox.ClearTextOnFocus = false
+local targetCorner = Instance.new("UICorner")
+targetCorner.CornerRadius = UDim.new(0, 6)
+targetCorner.Parent = targetBox
+targetBox.Parent = militaryScroll
+local specialDefs = {
+	{ "Missile (8000$ + 5 mun.)", "Missile", Color3.fromRGB(180, 60, 60) },
+	{ "Espion (2000$)", "Spy", Color3.fromRGB(90, 90, 140) },
+	{ "Saboteur (3000$)", "Sabotage", Color3.fromRGB(140, 90, 50) },
+}
+for _, sdef in ipairs(specialDefs) do
+	local button = makeButton(militaryScroll, sdef[1], UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), sdef[3])
+	button.TextSize = 14
+	button.MouseButton1Click:Connect(function()
+		local target = targetBox.Text
+		if target == "" then
+			infoLabel.Text = "Ecris le nom de la cible dans la case !"
+			return
+		end
+		AttackRequest:FireServer(sdef[2], target)
 	end)
 end
 
@@ -2833,6 +3392,39 @@ codeButton.TextSize = 14
 codeButton.MouseButton1Click:Connect(function()
 	CodeRequest:FireServer(codeBox.Text)
 end)
+
+makeLabel(menuScroll, "ECONOMIE", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+local taxDefs = {
+	{ "Impots faibles", 0 },
+	{ "Impots normaux", 1 },
+	{ "Impots eleves", 2 },
+}
+for _, tdef in ipairs(taxDefs) do
+	local button = makeButton(menuScroll, tdef[1], UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(100, 100, 70))
+	button.TextSize = 13
+	button.MouseButton1Click:Connect(function()
+		EconomyRequest:FireServer("Tax", tdef[2])
+	end)
+end
+local econDefs = {
+	{ "Bonus quotidien", "Daily", Color3.fromRGB(190, 150, 40) },
+	{ "Marche noir (600$)", "BlackMarket", Color3.fromRGB(90, 70, 110) },
+	{ "Emprunter 5000$", "Loan", Color3.fromRGB(70, 120, 90) },
+	{ "Rembourser 2000$", "Repay", Color3.fromRGB(60, 100, 130) },
+	{ "Capituler (3000$)", "Surrender", Color3.fromRGB(150, 80, 80) },
+}
+for _, edef in ipairs(econDefs) do
+	local button = makeButton(menuScroll, edef[1], UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), edef[3])
+	button.TextSize = 13
+	button.MouseButton1Click:Connect(function()
+		EconomyRequest:FireServer(edef[2], edef[2] == "Repay" and 2000 or 0)
+	end)
+end
 
 local function clientIsAdmin()
 	if RunService:IsStudio() then
@@ -3067,6 +3659,7 @@ WorldUpdate.OnClientEvent:Connect(function(world)
 	for _, country in ipairs(lastWorld) do
 		if country.Name == player.Name then
 			statsLabels["Batiments"].Text = "Batiments : " .. country.Buildings
+			statsLabels["Munitions"].Text = "Munitions : " .. (country.Ammo or 0)
 			if country.Shield then
 				statsLabels["Bouclier"].Text = "Bouclier : ACTIF"
 				statsLabels["Bouclier"].TextColor3 = Color3.fromRGB(120, 255, 140)
@@ -3100,11 +3693,13 @@ local function refreshTravelList()
 		TravelRequest:FireServer("Home")
 	end)
 	if Config.BotCity and Config.BotCity.Enabled then
-		local botRow = makeButton(travelList, "Ville Neutre", UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), Color3.fromRGB(150, 90, 40))
-		botRow.TextSize = 14
-		botRow.MouseButton1Click:Connect(function()
-			TravelRequest:FireServer(Config.BotCity.Name or "NeutralCity")
-		end)
+		for _, botDef in ipairs(Config.Bots or {}) do
+			local botRow = makeButton(travelList, botDef.Name, UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), Color3.fromRGB(150, 90, 40))
+			botRow.TextSize = 14
+			botRow.MouseButton1Click:Connect(function()
+				TravelRequest:FireServer(botDef.Name)
+			end)
+		end
 	end
 	for _, other in ipairs(Players:GetPlayers()) do
 		if other ~= player then

@@ -325,13 +325,23 @@ return Config
 <string name="Name">MissionUpdate</string>
 </Properties>
 </Item>
+<Item class="RemoteEvent" referent="RBX20">
+<Properties>
+<string name="Name">TravelRequest</string>
+</Properties>
+</Item>
+<Item class="RemoteEvent" referent="RBX21">
+<Properties>
+<string name="Name">WorldUpdate</string>
+</Properties>
 </Item>
 </Item>
-<Item class="ServerScriptService" referent="RBX20">
+</Item>
+<Item class="ServerScriptService" referent="RBX22">
 <Properties>
 <string name="Name">ServerScriptService</string>
 </Properties>
-<Item class="Script" referent="RBX21">
+<Item class="Script" referent="RBX23">
 <Properties>
 <string name="Name">GameManager</string>
 <ProtectedString name="Source"><![CDATA[
@@ -356,6 +366,8 @@ local MissionUpdate = Remotes:WaitForChild("MissionUpdate")
 local Notify = Remotes:WaitForChild("Notify")
 local EventUpdate = Remotes:WaitForChild("EventUpdate")
 local LeaderboardUpdate = Remotes:WaitForChild("LeaderboardUpdate")
+local TravelRequest = Remotes:WaitForChild("TravelRequest")
+local WorldUpdate = Remotes:WaitForChild("WorldUpdate")
 
 local saveStore = nil
 pcall(function()
@@ -1640,6 +1652,49 @@ game:BindToClose(function()
 	end
 end)
 
+local lastTravel = {}
+TravelRequest.OnServerEvent:Connect(function(player, target)
+	if type(target) ~= "string" then return end
+	local now = os.clock()
+	if lastTravel[player] and now - lastTravel[player] < 3 then
+		notify(player, "Attends un peu avant de re-voyager !")
+		return
+	end
+	local character = player.Character
+	if not character or not character:FindFirstChild("HumanoidRootPart") then return end
+
+	local destination = nil
+	if target == "Home" then
+		local data = plots[player]
+		if data then
+			destination = data.origin + Vector3.new(0, 8, 120)
+		end
+	elseif target == BOT_NAME then
+		if botData then
+			destination = botData.origin + Vector3.new(0, 8, 120)
+		else
+			notify(player, "La Ville Neutre n'existe pas !")
+			return
+		end
+	else
+		local targetPlayer = nil
+		for other in pairs(plots) do
+			if other.Name == target then
+				targetPlayer = other
+				break
+			end
+		end
+		if targetPlayer and plots[targetPlayer] then
+			destination = plots[targetPlayer].origin + Vector3.new(0, 8, 120)
+		end
+	end
+
+	if not destination then return end
+	lastTravel[player] = now
+	character.HumanoidRootPart.CFrame = CFrame.new(destination)
+	notify(player, "Voyage vers " .. target .. " !")
+end)
+
 task.spawn(function()
 	while true do
 		task.wait(Config.BotCity and Config.BotCity.GrowInterval or 15)
@@ -1777,6 +1832,35 @@ task.spawn(function()
 				top[i] = entries[i]
 			end
 			LeaderboardUpdate:FireAllClients(top)
+
+			local world = {}
+			for player, data in pairs(plots) do
+				local money = getStat(player, "Money")
+				local buildingCount = 0
+				for _ in pairs(data.cells) do
+					buildingCount = buildingCount + 1
+				end
+				local pop = getStat(player, "Population")
+				table.insert(world, {
+					Name = player.Name,
+					Money = money and money.Value or 0,
+					Power = math.floor(armyPower(player, data)),
+					Buildings = buildingCount,
+					Population = pop and pop.Value or 0,
+					Bot = false,
+				})
+			end
+			if botData then
+				table.insert(world, {
+					Name = BOT_NAME,
+					Money = 0,
+					Power = botPower(),
+					Buildings = botBuildingCount(),
+					Population = 0,
+					Bot = true,
+				})
+			end
+			WorldUpdate:FireAllClients(world)
 		end
 	end
 end)
@@ -1784,15 +1868,15 @@ end)
 </Properties>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX22">
+<Item class="StarterPlayer" referent="RBX24">
 <Properties>
 <string name="Name">StarterPlayer</string>
 </Properties>
-<Item class="StarterPlayerScripts" referent="RBX23">
+<Item class="StarterPlayerScripts" referent="RBX25">
 <Properties>
 <string name="Name">StarterPlayerScripts</string>
 </Properties>
-<Item class="LocalScript" referent="RBX24">
+<Item class="LocalScript" referent="RBX26">
 <Properties>
 <string name="Name">ClientMain</string>
 <ProtectedString name="Source"><![CDATA[
@@ -1814,6 +1898,8 @@ local AllianceRequest = Remotes:WaitForChild("AllianceRequest")
 local AllianceUpdate = Remotes:WaitForChild("AllianceUpdate")
 local MissionClaim = Remotes:WaitForChild("MissionClaim")
 local MissionUpdate = Remotes:WaitForChild("MissionUpdate")
+local TravelRequest = Remotes:WaitForChild("TravelRequest")
+local WorldUpdate = Remotes:WaitForChild("WorldUpdate")
 local Notify = Remotes:WaitForChild("Notify")
 local EventUpdate = Remotes:WaitForChild("EventUpdate")
 local LeaderboardUpdate = Remotes:WaitForChild("LeaderboardUpdate")
@@ -2002,6 +2088,242 @@ MissionUpdate.OnClientEvent:Connect(function(payload)
 
 		table.insert(missionRows, row)
 	end
+end)
+
+local unitOrder = { "Soldier", "Tank", "Heli", "Jet" }
+local unitDisplay = { Soldier = "Soldat", Tank = "Tank", Heli = "Helicoptere", Jet = "Jet" }
+
+local navBar = makePanel(gui, UDim2.new(0, 190, 0, 44), UDim2.new(0, 8, 0, 456))
+local navButtons = {}
+local navDefs = {
+	{ "UNITES", UDim2.new(0, 6, 0, 6), Color3.fromRGB(70, 100, 150) },
+	{ "VOYAGE", UDim2.new(0, 66, 0, 6), Color3.fromRGB(130, 70, 170) },
+	{ "PAYS", UDim2.new(0, 126, 0, 6), Color3.fromRGB(200, 120, 40) },
+}
+
+local openWindow = nil
+local function makeWindow(title, width, height)
+	local win = makePanel(gui, UDim2.new(0, width, 0, height), UDim2.new(0.5, -width / 2, 0.5, -height / 2))
+	win.ZIndex = 10
+	win.Visible = false
+	local titleText = makeLabel(win, title, UDim2.new(1, -80, 0, 26), UDim2.new(0, 10, 0, 4), {
+		TextColor3 = Color3.fromRGB(255, 220, 120),
+	})
+	titleText.ZIndex = 11
+	local closeButton = makeButton(win, "X", UDim2.new(0, 28, 0, 24), UDim2.new(1, -34, 0, 4), Color3.fromRGB(180, 60, 60))
+	closeButton.ZIndex = 11
+	closeButton.TextSize = 14
+	return win, closeButton
+end
+
+local function toggleWindow(win)
+	if openWindow and openWindow ~= win then
+		openWindow.Visible = false
+	end
+	win.Visible = not win.Visible
+	if win.Visible then
+		openWindow = win
+		playSound("rbxasset://sounds/electronicpingshort.wav")
+	else
+		openWindow = nil
+	end
+end
+
+for _, def in ipairs(navDefs) do
+	local button = makeButton(navBar, def[1], UDim2.new(0, 56, 0, 32), def[2], def[3])
+	button.TextSize = 13
+	navButtons[def[1]] = button
+end
+
+local unitsWindow, unitsClose = makeWindow("CLASSES D'UNITES", 360, 330)
+local unitsList = Instance.new("ScrollingFrame")
+unitsList.Size = UDim2.new(1, -16, 1, -38)
+unitsList.Position = UDim2.new(0, 8, 0, 32)
+unitsList.BackgroundTransparency = 1
+unitsList.BorderSizePixel = 0
+unitsList.CanvasSize = UDim2.new(0, 0, 0, 0)
+unitsList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+unitsList.ScrollBarThickness = 4
+unitsList.Parent = unitsWindow
+local unitsLayout = Instance.new("UIListLayout")
+unitsLayout.Padding = UDim.new(0, 8)
+unitsLayout.Parent = unitsList
+
+for _, unitName in ipairs(unitOrder) do
+	local def = Config.UnitStats[unitName]
+	local requirement = Config.UnitRequirements[unitName]
+	local reqText = "Requis : " .. requirement.Building
+	if requirement.Upgrade then
+		reqText = reqText .. " + recherche " .. requirement.Upgrade
+	end
+
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -6, 0, 62)
+	row.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
+	row.BorderSizePixel = 0
+	local rowCorner = Instance.new("UICorner")
+	rowCorner.CornerRadius = UDim.new(0, 8)
+	rowCorner.Parent = row
+	row.Parent = unitsList
+
+	local info = makeLabel(row, unitDisplay[unitName] .. " — " .. def.Price .. "$\nPuissance " .. def.Power .. " | " .. reqText .. " | Max " .. (Config.UnitCaps[unitName] or 100), UDim2.new(1, -130, 1, -6), UDim2.new(0, 6, 0, 3), {
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextScaled = false,
+		TextSize = 12,
+		Font = Enum.Font.Gotham,
+	})
+	info.ZIndex = 11
+
+	local stat = leaderstats:WaitForChild(unitName)
+	local owned = makeLabel(row, "Possedes : " .. stat.Value, UDim2.new(1, -130, 0, 14), UDim2.new(0, 6, 1, -16), {
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextScaled = false,
+		TextSize = 11,
+		TextColor3 = Color3.fromRGB(150, 220, 150),
+	})
+	owned.ZIndex = 11
+	stat.Changed:Connect(function(value)
+		owned.Text = "Possedes : " .. value
+	end)
+
+	local buyOne = makeButton(row, "x1", UDim2.new(0, 52, 0, 26), UDim2.new(1, -116, 0, 6), Color3.fromRGB(40, 170, 70))
+	buyOne.ZIndex = 11
+	buyOne.TextSize = 13
+	buyOne.MouseButton1Click:Connect(function()
+		ArmyRequest:FireServer(unitName, 1)
+	end)
+	local buyTen = makeButton(row, "x10", UDim2.new(0, 52, 0, 26), UDim2.new(1, -58, 0, 6), Color3.fromRGB(40, 140, 110))
+	buyTen.ZIndex = 11
+	buyTen.TextSize = 13
+	buyTen.MouseButton1Click:Connect(function()
+		ArmyRequest:FireServer(unitName, 10)
+	end)
+end
+
+local travelWindow, travelClose = makeWindow("VOYAGE", 300, 300)
+local travelList = Instance.new("ScrollingFrame")
+travelList.Size = UDim2.new(1, -16, 1, -38)
+travelList.Position = UDim2.new(0, 8, 0, 32)
+travelList.BackgroundTransparency = 1
+travelList.BorderSizePixel = 0
+travelList.CanvasSize = UDim2.new(0, 0, 0, 0)
+travelList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+travelList.ScrollBarThickness = 4
+travelList.Parent = travelWindow
+local travelLayout = Instance.new("UIListLayout")
+travelLayout.Padding = UDim.new(0, 6)
+travelLayout.Parent = travelList
+
+local function refreshTravelList()
+	for _, child in ipairs(travelList:GetChildren()) do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+	local homeRow = makeButton(travelList, "Ma ville", UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), Color3.fromRGB(40, 170, 70))
+	homeRow.TextSize = 14
+	homeRow.MouseButton1Click:Connect(function()
+		TravelRequest:FireServer("Home")
+	end)
+	if Config.BotCity and Config.BotCity.Enabled then
+		local botRow = makeButton(travelList, "Ville Neutre", UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), Color3.fromRGB(150, 90, 40))
+		botRow.TextSize = 14
+		botRow.MouseButton1Click:Connect(function()
+			TravelRequest:FireServer(Config.BotCity.Name or "NeutralCity")
+		end)
+	end
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= player then
+			local row = makeButton(travelList, "Ville de " .. other.Name, UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), Color3.fromRGB(70, 100, 150))
+			row.TextSize = 14
+			row.MouseButton1Click:Connect(function()
+				TravelRequest:FireServer(other.Name)
+			end)
+		end
+	end
+end
+
+local paysWindow, paysClose = makeWindow("PAYS DU MONDE", 340, 300)
+local paysList = Instance.new("ScrollingFrame")
+paysList.Size = UDim2.new(1, -16, 1, -38)
+paysList.Position = UDim2.new(0, 8, 0, 32)
+paysList.BackgroundTransparency = 1
+paysList.BorderSizePixel = 0
+paysList.CanvasSize = UDim2.new(0, 0, 0, 0)
+paysList.AutomaticCanvasSize = Enum.AutomaticSize.Y
+paysList.ScrollBarThickness = 4
+paysList.Parent = paysWindow
+local paysLayout = Instance.new("UIListLayout")
+paysLayout.Padding = UDim.new(0, 6)
+paysLayout.Parent = paysList
+
+local lastWorld = {}
+local function refreshPaysList()
+	for _, child in ipairs(paysList:GetChildren()) do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+	for _, country in ipairs(lastWorld) do
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -6, 0, 40)
+		row.BackgroundColor3 = country.Bot and Color3.fromRGB(70, 55, 40) or Color3.fromRGB(35, 35, 50)
+		row.BorderSizePixel = 0
+		local rowCorner = Instance.new("UICorner")
+		rowCorner.CornerRadius = UDim.new(0, 8)
+		rowCorner.Parent = row
+		row.Parent = paysList
+
+		local isMe = country.Name == player.Name
+		local tag = country.Bot and " [BOT]" or ""
+		local info = makeLabel(row, country.Name .. tag .. "\n" .. country.Money .. "$ | " .. country.Power .. " pw | " .. country.Buildings .. " bat. | " .. country.Population .. " hab.", UDim2.new(1, -90, 1, -6), UDim2.new(0, 6, 0, 3), {
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextScaled = false,
+			TextSize = 11,
+			Font = Enum.Font.Gotham,
+		})
+		info.ZIndex = 11
+
+		local goButton = makeButton(row, isMe and "TOI" or "Aller", UDim2.new(0, 70, 0, 26), UDim2.new(1, -76, 0, 7), isMe and Color3.fromRGB(80, 80, 90) or Color3.fromRGB(130, 70, 170))
+		goButton.ZIndex = 11
+		goButton.TextSize = 12
+		if not isMe then
+			goButton.MouseButton1Click:Connect(function()
+				TravelRequest:FireServer(country.Name)
+			end)
+		end
+	end
+end
+
+WorldUpdate.OnClientEvent:Connect(function(world)
+	lastWorld = world or {}
+	if paysWindow.Visible then
+		refreshPaysList()
+	end
+end)
+
+navButtons["UNITES"].MouseButton1Click:Connect(function()
+	toggleWindow(unitsWindow)
+end)
+navButtons["VOYAGE"].MouseButton1Click:Connect(function()
+	refreshTravelList()
+	toggleWindow(travelWindow)
+end)
+navButtons["PAYS"].MouseButton1Click:Connect(function()
+	refreshPaysList()
+	toggleWindow(paysWindow)
+end)
+unitsClose.MouseButton1Click:Connect(function()
+	unitsWindow.Visible = false
+	openWindow = nil
+end)
+travelClose.MouseButton1Click:Connect(function()
+	travelWindow.Visible = false
+	openWindow = nil
+end)
+paysClose.MouseButton1Click:Connect(function()
+	paysWindow.Visible = false
+	openWindow = nil
 end)
 
 local infoBar = makePanel(gui, UDim2.new(0.42, 0, 0, 32), UDim2.new(0.29, 0, 0, 8))
@@ -2382,6 +2704,10 @@ end
 
 UserInputService.InputBegan:Connect(function(input, processed)
 	if input.KeyCode == Enum.KeyCode.Escape and not processed then
+		if openWindow then
+			openWindow.Visible = false
+			openWindow = nil
+		end
 		buildMode = nil
 		selectedName = nil
 		refreshCardColors()

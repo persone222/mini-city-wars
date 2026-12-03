@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v5
+# Mini City Wars (Roblox) — v6
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -9,6 +9,16 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 2. Ouvre **Roblox Studio**
 3. Menu **File > Open from File...** et selectionne `MiniCityWars.rbxlx`
 4. **F5** pour tester en solo, ou **File > Publish to Roblox** pour jouer a plusieurs
+
+## Nouveautes v6
+
+- **Systeme de MISSIONS** : chaque joueur recoit 3 missions (parmi 7 possibles : construire des maisons, recruter des soldats, gagner de l'argent, gagner une attaque, poser des routes, avoir un labo, construire une usine).
+  - Panneau **MISSIONS** en jeu avec progression en direct (`Desc (P/G)`)
+  - Bouton **OK !** pour reclamé la recompense (argent) quand la mission est terminee, une nouvelle mission arrive aussitot
+- **METEO dynamique** : le ciel change toutes les ~2 minutes !
+  - **Degage** : normal | **Pluie** : revenus x1.1 | **Orage** : recherche x2 mais defense -10% | **Brouillard** : defense +20% mais revenus x0.9
+  - L'eclairage du ciel change reellement (lumiere, brouillard, heure du jour) et un message annonce chaque changement
+- **2 nouveaux batiments** : **Parc** (+3% de revenus chacun) et **Hopital** (+10 population), la barre de construction passe a 15 batiments
 
 ## Nouveautes v5
 

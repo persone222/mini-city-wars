@@ -106,6 +106,18 @@ Config.Buildings = {
 		NeedsRoad = true,
 		Desc = "+20$ par cycle",
 	},
+	Park = {
+		Price = 200,
+		IncomePct = 0.03,
+		NeedsRoad = true,
+		Desc = "+3% revenus",
+	},
+	Hospital = {
+		Price = 900,
+		Population = 10,
+		NeedsRoad = true,
+		Desc = "+10 population",
+	},
 	Factory = {
 		Price = 400,
 		Income = 15,
@@ -153,8 +165,8 @@ Config.Buildings = {
 }
 
 Config.BuildingOrder = {
-	"Road", "SmallHouse", "Apartment", "Cafe", "Supermarket",
-	"Factory", "PowerPlant", "Lab", "Barracks", "TankFactory",
+	"Road", "SmallHouse", "Apartment", "Cafe", "Supermarket", "Park",
+	"Factory", "PowerPlant", "Hospital", "Lab", "Barracks", "TankFactory",
 	"Heliport", "Airport", "DefenseTower",
 }
 
@@ -196,6 +208,25 @@ Config.Codes = {
 	RECHERCHE10 = { Research = 10 },
 	TANKGIFT = { Tanks = 1 },
 	AIRFORCE = { Helis = 2 },
+}
+
+Config.Missions = {
+	{ Id = "Build5Houses", Desc = "Construire 5 maisons", Goal = 5, Reward = { Money = 300 } },
+	{ Id = "Recruit20Soldiers", Desc = "Recruter 20 soldats", Goal = 20, Reward = { Research = 3 } },
+	{ Id = "Earn2000", Desc = "Gagner 2000$ de revenus", Goal = 2000, Reward = { Money = 500 } },
+	{ Id = "WinAttack", Desc = "Remporter une attaque", Goal = 1, Reward = { Money = 750 } },
+	{ Id = "BuildRoads10", Desc = "Construire 10 routes", Goal = 10, Reward = { Money = 250 } },
+	{ Id = "OwnLab", Desc = "Posseder un Labo", Goal = 1, Reward = { Research = 2 } },
+	{ Id = "BuildFactory", Desc = "Construire une Usine", Goal = 1, Reward = { Money = 400 } },
+}
+
+Config.MissionsPerPlayer = 3
+
+Config.Weathers = {
+	{ Name = "Clear", Desc = "Temps clair : economie normale", IncomeMult = 1, Duration = 100 },
+	{ Name = "Rain", Desc = "Pluie : revenus +25% !", IncomeMult = 1.25, Duration = 80 },
+	{ Name = "Storm", Desc = "Tempete : revenus -20% mais recherche x2 !", IncomeMult = 0.8, Duration = 60 },
+	{ Name = "Fog", Desc = "Brouillard : defense +20% !", IncomeMult = 1, Duration = 70 },
 }
 
 Config.Events = {
@@ -284,13 +315,23 @@ return Config
 <string name="Name">AllianceUpdate</string>
 </Properties>
 </Item>
+<Item class="RemoteEvent" referent="RBX18">
+<Properties>
+<string name="Name">MissionClaim</string>
+</Properties>
+</Item>
+<Item class="RemoteEvent" referent="RBX19">
+<Properties>
+<string name="Name">MissionUpdate</string>
+</Properties>
 </Item>
 </Item>
-<Item class="ServerScriptService" referent="RBX18">
+</Item>
+<Item class="ServerScriptService" referent="RBX20">
 <Properties>
 <string name="Name">ServerScriptService</string>
 </Properties>
-<Item class="Script" referent="RBX19">
+<Item class="Script" referent="RBX21">
 <Properties>
 <string name="Name">GameManager</string>
 <ProtectedString name="Source"><![CDATA[
@@ -310,6 +351,8 @@ local AdminRequest = Remotes:WaitForChild("AdminRequest")
 local CodeRequest = Remotes:WaitForChild("CodeRequest")
 local AllianceRequest = Remotes:WaitForChild("AllianceRequest")
 local AllianceUpdate = Remotes:WaitForChild("AllianceUpdate")
+local MissionClaim = Remotes:WaitForChild("MissionClaim")
+local MissionUpdate = Remotes:WaitForChild("MissionUpdate")
 local Notify = Remotes:WaitForChild("Notify")
 local EventUpdate = Remotes:WaitForChild("EventUpdate")
 local LeaderboardUpdate = Remotes:WaitForChild("LeaderboardUpdate")
@@ -334,6 +377,92 @@ local function alliesList(data)
 		table.insert(list, name)
 	end
 	return list
+end
+
+local weatherIndex = 1
+local weatherDefenseMult = 1
+local weatherIncomeMult = 1
+
+local function applyWeather(index)
+	weatherIndex = index
+	local weather = Config.Weathers[index]
+	weatherIncomeMult = weather.IncomeMult or 1
+	weatherDefenseMult = (weather.Name == "Fog") and 1.2 or 1
+	local lighting = game:GetService("Lighting")
+	if weather.Name == "Rain" then
+		lighting.Brightness = 1.5
+		lighting.FogEnd = 400
+		lighting.ClockTime = 16
+	elseif weather.Name == "Storm" then
+		lighting.Brightness = 1
+		lighting.FogEnd = 250
+		lighting.ClockTime = 18
+	elseif weather.Name == "Fog" then
+		lighting.Brightness = 1.5
+		lighting.FogEnd = 120
+		lighting.ClockTime = 12
+	else
+		lighting.Brightness = 2
+		lighting.FogEnd = 100000
+		lighting.ClockTime = 14
+	end
+	EventUpdate:FireAllClients("METEO : " .. string.upper(weather.Name), weather.Desc)
+end
+
+local function missionRewardDesc(reward)
+	local parts = {}
+	for statName, amount in pairs(reward) do
+		table.insert(parts, "+" .. amount .. " " .. statName)
+	end
+	return table.concat(parts, ", ")
+end
+
+local function assignMissions(data)
+	data.missions = {}
+	local pool = {}
+	for i = 1, #Config.Missions do
+		table.insert(pool, i)
+	end
+	for _ = 1, math.min(Config.MissionsPerPlayer, #pool) do
+		local pick = math.random(1, #pool)
+		local poolIndex = table.remove(pool, pick)
+		table.insert(data.missions, { PoolIndex = poolIndex, Progress = 0, Done = false, Claimed = false })
+	end
+end
+
+local function sendMissions(player, data)
+	local payload = {}
+	for index, mission in ipairs(data.missions) do
+		local def = Config.Missions[mission.PoolIndex]
+		payload[index] = {
+			Desc = def.Desc,
+			Goal = def.Goal,
+			Progress = mission.Progress,
+			Done = mission.Done,
+			Claimed = mission.Claimed,
+			Reward = missionRewardDesc(def.Reward),
+		}
+	end
+	MissionUpdate:FireClient(player, payload)
+end
+
+local function progressMission(player, data, missionId, amount)
+	if not data.missions then return end
+	local changed = false
+	for _, mission in ipairs(data.missions) do
+		local def = Config.Missions[mission.PoolIndex]
+		if def and def.Id == missionId and not mission.Done then
+			mission.Progress = math.min(def.Goal, mission.Progress + amount)
+			changed = true
+			if mission.Progress >= def.Goal then
+				mission.Done = true
+				notify(player, "Mission accomplie : " .. def.Desc .. " ! Reclame ta recompense.")
+			end
+		end
+	end
+	if changed then
+		sendMissions(player, data)
+	end
 end
 
 local function notify(player, message)
@@ -390,7 +519,8 @@ end
 local function defensePower(player, data)
 	local towers = countActivated(player, data, "Defense")
 	local pop = getStat(player, "Population")
-	return towers * (Config.Buildings.DefenseTower.Defense or 0) + armyPower(player, data) + (pop and pop.Value or 0) * 2
+	local base = towers * (Config.Buildings.DefenseTower.Defense or 0) + armyPower(player, data) + (pop and pop.Value or 0) * 2
+	return base * weatherDefenseMult
 end
 
 local function isAdmin(player)
@@ -489,6 +619,7 @@ local function createPlot(player)
 		fairUntil = 0,
 		usedCodes = {},
 		allies = {},
+		missions = {},
 	}
 
 	local leaderstats = Instance.new("Folder")
@@ -529,6 +660,9 @@ local function createPlot(player)
 	end
 
 	leaderstats.Parent = player
+
+	assignMissions(plots[player])
+	sendMissions(player, plots[player])
 
 	if isAdmin(player) then
 		notify(player, "MODE ADMIN actif : panneau a droite !")
@@ -1039,6 +1173,16 @@ BuildRequest.OnServerEvent:Connect(function(player, name, gx, gz)
 
 	money.Value = money.Value - def.Price
 	placeBuilding(player, data, def, gx, gz, name)
+
+	if name == "Road" then
+		progressMission(player, data, "BuildRoads10", 1)
+	elseif name == "SmallHouse" or name == "Apartment" then
+		progressMission(player, data, "Build5Houses", 1)
+	elseif name == "Lab" then
+		progressMission(player, data, "OwnLab", 1)
+	elseif name == "Factory" then
+		progressMission(player, data, "BuildFactory", 1)
+	end
 end)
 
 local function hasBuilding(data, buildingName)
@@ -1086,6 +1230,9 @@ ArmyRequest.OnServerEvent:Connect(function(player, unitName, count)
 	local stat = getStat(player, unitName)
 	if stat then
 		stat.Value = stat.Value + count
+	end
+	if unitName == "Soldier" then
+		progressMission(player, data, "Recruit20Soldiers", count)
 	end
 	notify(player, count .. " " .. unitName .. "(s) recrute(s) !")
 end)
@@ -1192,6 +1339,55 @@ AllianceRequest.OnServerEvent:Connect(function(player, action, targetName)
 	end
 end)
 
+MissionClaim.OnServerEvent:Connect(function(player, index)
+	local data = plots[player]
+	if not data or not data.missions then return end
+	index = math.floor(tonumber(index) or 0)
+	local mission = data.missions[index]
+	if not mission then return end
+	local def = Config.Missions[mission.PoolIndex]
+	if not def or not mission.Done or mission.Claimed then return end
+
+	mission.Claimed = true
+	for statName, amount in pairs(def.Reward) do
+		if statName == "Research" then
+			data.research = data.research + amount
+			local stat = getStat(player, "Research")
+			if stat then
+				stat.Value = data.research
+			end
+		else
+			local stat = getStat(player, statName)
+			if stat then
+				stat.Value = stat.Value + amount
+			end
+		end
+	end
+	notify(player, "Recompense recue : " .. missionRewardDesc(def.Reward) .. " !")
+
+	local pool = {}
+	for i = 1, #Config.Missions do
+		local used = false
+		for _, m in ipairs(data.missions) do
+			if m.PoolIndex == i then
+				used = true
+				break
+			end
+		end
+		if not used then
+			table.insert(pool, i)
+		end
+	end
+	if #pool > 0 then
+		mission.PoolIndex = pool[math.random(1, #pool)]
+		mission.Progress = 0
+		mission.Done = false
+		mission.Claimed = false
+		notify(player, "Nouvelle mission : " .. Config.Missions[mission.PoolIndex].Desc)
+	end
+	sendMissions(player, data)
+end)
+
 AttackRequest.OnServerEvent:Connect(function(player, targetName)
 	local data = plots[player]
 	if not data then return end
@@ -1280,6 +1476,7 @@ AttackRequest.OnServerEvent:Connect(function(player, targetName)
 			end
 		end
 
+		progressMission(player, data, "WinAttack", 1)
 		notify(player, "VICTOIRE ! Tu as pille " .. stolen .. "$ a " .. targetName .. ".")
 		notify(target, player.Name .. " a attaque ta ville ! Tu perds la moitie de ton armee et " .. stolen .. "$.")
 	else
@@ -1434,6 +1631,7 @@ for _, player in ipairs(Players:GetPlayers()) do
 end
 
 createBotCity()
+applyWeather(1)
 
 game:BindToClose(function()
 	if not saveStore then return end
@@ -1493,6 +1691,7 @@ task.spawn(function()
 end)
 
 local elapsed = 0
+local nextWeatherAt = 120
 task.spawn(function()
 	while true do
 		task.wait(1)
@@ -1515,14 +1714,19 @@ task.spawn(function()
 				if income > 0 then
 					local powerPlants = countActivated(player, data, "IncomeBoost")
 					local boost = math.min(0.5, powerPlants * (Config.Buildings.PowerPlant.IncomeBoost or 0.10))
+					local parks = countActivated(player, data, "IncomePct")
+					boost = boost + math.min(0.3, parks * (Config.Buildings.Park.IncomePct or 0.03))
 					local multiplier = (1 + boost) * (1 + 0.08 * (data.upgrades.IncomeBoost or 0))
+					multiplier = multiplier * weatherIncomeMult
 					if os.clock() < data.fairUntil then
 						multiplier = multiplier * 2
 					end
+					local gained = math.floor(income * multiplier)
 					local money = getStat(player, "Money")
 					if money then
-						money.Value = money.Value + math.floor(income * multiplier)
+						money.Value = money.Value + gained
 					end
+					progressMission(player, data, "Earn2000", gained)
 				end
 			end
 		end
@@ -1531,7 +1735,12 @@ task.spawn(function()
 			for player, data in pairs(plots) do
 				local labs = countActivated(player, data, "Research")
 				if labs > 0 then
-					data.research = data.research + labs * Config.ResearchPerLab
+					local gained = labs * Config.ResearchPerLab
+					local weather = Config.Weathers[weatherIndex]
+					if weather and weather.Name == "Storm" then
+						gained = gained * 2
+					end
+					data.research = data.research + gained
 					local stat = getStat(player, "Research")
 					if stat then
 						stat.Value = data.research
@@ -1542,6 +1751,12 @@ task.spawn(function()
 
 		if elapsed % Config.EventInterval == 0 then
 			runRandomEvent(false)
+		end
+
+		if elapsed >= nextWeatherAt then
+			local weather = Config.Weathers[weatherIndex]
+			nextWeatherAt = elapsed + (weather and weather.Duration or 90)
+			applyWeather(math.random(1, #Config.Weathers))
 		end
 
 		if elapsed % Config.LeaderboardInterval == 0 then
@@ -1569,15 +1784,15 @@ end)
 </Properties>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX20">
+<Item class="StarterPlayer" referent="RBX22">
 <Properties>
 <string name="Name">StarterPlayer</string>
 </Properties>
-<Item class="StarterPlayerScripts" referent="RBX21">
+<Item class="StarterPlayerScripts" referent="RBX23">
 <Properties>
 <string name="Name">StarterPlayerScripts</string>
 </Properties>
-<Item class="LocalScript" referent="RBX22">
+<Item class="LocalScript" referent="RBX24">
 <Properties>
 <string name="Name">ClientMain</string>
 <ProtectedString name="Source"><![CDATA[
@@ -1597,6 +1812,8 @@ local AdminRequest = Remotes:WaitForChild("AdminRequest")
 local CodeRequest = Remotes:WaitForChild("CodeRequest")
 local AllianceRequest = Remotes:WaitForChild("AllianceRequest")
 local AllianceUpdate = Remotes:WaitForChild("AllianceUpdate")
+local MissionClaim = Remotes:WaitForChild("MissionClaim")
+local MissionUpdate = Remotes:WaitForChild("MissionUpdate")
 local Notify = Remotes:WaitForChild("Notify")
 local EventUpdate = Remotes:WaitForChild("EventUpdate")
 local LeaderboardUpdate = Remotes:WaitForChild("LeaderboardUpdate")
@@ -1727,6 +1944,66 @@ codeButton.MouseButton1Click:Connect(function()
 	CodeRequest:FireServer(codeBox.Text)
 end)
 
+local missionsPanel = makePanel(gui, UDim2.new(0, 190, 0, 170), UDim2.new(0, 8, 0, 278))
+makeLabel(missionsPanel, "MISSIONS", UDim2.new(1, -10, 0, 18), UDim2.new(0, 5, 0, 2), {
+	TextColor3 = Color3.fromRGB(170, 255, 200),
+})
+
+local missionsFrame = Instance.new("Frame")
+missionsFrame.Size = UDim2.new(1, -12, 1, -24)
+missionsFrame.Position = UDim2.new(0, 6, 0, 22)
+missionsFrame.BackgroundTransparency = 1
+missionsFrame.Parent = missionsPanel
+
+local missionRows = {}
+
+MissionUpdate.OnClientEvent:Connect(function(payload)
+	for _, row in ipairs(missionRows) do
+		row:Destroy()
+	end
+	missionRows = {}
+	for index, mission in ipairs(payload) do
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, 0, 0, 46)
+		row.Position = UDim2.new(0, 0, 0, (index - 1) * 48)
+		row.BackgroundTransparency = 1
+		row.Parent = missionsFrame
+
+		local status = ""
+		local color = Color3.fromRGB(70, 100, 150)
+		if mission.Claimed then
+			status = " [OK]"
+			color = Color3.fromRGB(80, 80, 90)
+		elseif mission.Done then
+			status = " !"
+			color = Color3.fromRGB(40, 170, 70)
+		end
+
+		local missionText = Instance.new("TextLabel")
+		missionText.Size = UDim2.new(1, -90, 1, -4)
+		missionText.Position = UDim2.new(0, 2, 0, 2)
+		missionText.BackgroundTransparency = 1
+		missionText.Text = mission.Desc .. " (" .. mission.Progress .. "/" .. mission.Goal .. ")" .. status .. "\nRecompense : " .. mission.Reward
+		missionText.TextColor3 = Color3.new(1, 1, 1)
+		missionText.TextSize = 11
+		missionText.TextWrapped = true
+		missionText.TextXAlignment = Enum.TextXAlignment.Left
+		missionText.Font = Enum.Font.Gotham
+		missionText.Parent = row
+
+		local claimButton = makeButton(row, mission.Claimed and "Fait" or (mission.Done and "OK !" or "..."), UDim2.new(0, 84, 0, 40), UDim2.new(1, -86, 0, 3), color)
+		claimButton.TextScaled = false
+		claimButton.TextSize = 13
+		if mission.Done and not mission.Claimed then
+			claimButton.MouseButton1Click:Connect(function()
+				MissionClaim:FireServer(index)
+			end)
+		end
+
+		table.insert(missionRows, row)
+	end
+end)
+
 local infoBar = makePanel(gui, UDim2.new(0.42, 0, 0, 32), UDim2.new(0.29, 0, 0, 8))
 local infoLabel = makeLabel(infoBar, "Choisis un batiment, puis ACHETER, et clique sur ta parcelle.", UDim2.new(1, -12, 1, 0), UDim2.new(0, 6, 0, 0))
 
@@ -1823,6 +2100,8 @@ local cardColors = {
 	Apartment = Color3.fromRGB(140, 130, 110),
 	Cafe = Color3.fromRGB(200, 120, 60),
 	Supermarket = Color3.fromRGB(90, 130, 160),
+	Park = Color3.fromRGB(60, 150, 80),
+	Hospital = Color3.fromRGB(225, 230, 235),
 	Factory = Color3.fromRGB(90, 95, 110),
 	PowerPlant = Color3.fromRGB(190, 160, 40),
 	Lab = Color3.fromRGB(80, 150, 190),

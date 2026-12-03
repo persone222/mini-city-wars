@@ -498,6 +498,53 @@ Config.GuildWarReward = 2000
 Config.ZoneIncome = 300
 Config.ZonePrice = 1500
 
+-- V13 : gemmes (monnaie premium) et boutique de cosmietiques
+Config.Skins = {
+	{ Name = "Classique", Price = 0, Color = nil, Desc = "Le style d'origine" },
+	{ Name = "Noel", Price = 50, Color = Color3.fromRGB(210, 230, 255), Desc = "Blanc bleu glace" },
+	{ Name = "Halloween", Price = 50, Color = Color3.fromRGB(230, 140, 50), Desc = "Orange citrouille" },
+	{ Name = "Futuriste", Price = 50, Color = Color3.fromRGB(80, 200, 255), Desc = "Neon cyan" },
+	{ Name = "Or", Price = 120, Color = Color3.fromRGB(255, 200, 60), Desc = "Dore de tete a pied !" },
+}
+Config.CityColors = {
+	{ Name = "Prairie", Color = Color3.fromRGB(96, 142, 80) },
+	{ Name = "Bleu ocean", Color = Color3.fromRGB(70, 130, 180) },
+	{ Name = "Sable", Color = Color3.fromRGB(216, 190, 130) },
+	{ Name = "Violet", Color = Color3.fromRGB(140, 90, 180) },
+	{ Name = "Rose", Color = Color3.fromRGB(220, 130, 170) },
+	{ Name = "Nuit", Color = Color3.fromRGB(60, 60, 80) },
+}
+
+-- V13 : trophees (recompenses en gemmes)
+Config.Achievements = {
+	{ Id = "Millionnaire", Desc = "Posseder 1 000 000$", Reward = 20 },
+	{ Id = "Generalissime", Desc = "Atteindre 100000 de puissance militaire", Reward = 30 },
+	{ Id = "Batisseur", Desc = "Construire 40 batiments", Reward = 15 },
+	{ Id = "Prestige1", Desc = "Atteindre le Prestige 1", Reward = 25 },
+	{ Id = "Campagne10", Desc = "Finir la campagne solo (10 niveaux)", Reward = 50 },
+	{ Id = "Boss", Desc = "Capturer une zone neutre", Reward = 10 },
+	{ Id = "Empereur", Desc = "Avoir 100 soldats", Reward = 15 },
+	{ Id = "RicheRapide", Desc = "Atteindre 10000$ en moins de 5 minutes", Reward = 25 },
+}
+
+-- V13 : code bonus a duree limitee (72h apres le lancement du serveur)
+Config.LimitedCodes = {
+	{ Code = "V13BONUS", Money = 5000, Gems = 10, ExpiresAt = os.time() + 72 * 3600 },
+}
+
+-- V13 : meteores, tournoi, tresor hebdo, saison, jour/nuit
+Config.MeteorInterval = 150
+Config.MeteorReward = 300
+Config.MeteorGems = 1
+Config.SeasonGems = { 100, 50, 25 }
+Config.TournamentDay = 6
+Config.TournamentHour = 20
+Config.TournamentGems = 75
+Config.WeeklyTreasureMoney = 10000
+Config.WeeklyTreasureGems = 10
+Config.DayLength = 600
+Config.SeasonEvents = { [10] = "Halloween", [12] = "Noel", [4] = "Paques" }
+
 Config.EventInterval = 150
 
 Config.DemolishRefund = 0.5
@@ -620,13 +667,23 @@ return Config
 <string name="Name">AuctionUpdate</string>
 </Properties>
 </Item>
+<Item class="RemoteEvent" referent="RBX27">
+<Properties>
+<string name="Name">AchievementsUpdate</string>
+</Properties>
+</Item>
+<Item class="RemoteEvent" referent="RBX28">
+<Properties>
+<string name="Name">FameUpdate</string>
+</Properties>
 </Item>
 </Item>
-<Item class="ServerScriptService" referent="RBX27">
+</Item>
+<Item class="ServerScriptService" referent="RBX29">
 <Properties>
 <string name="Name">ServerScriptService</string>
 </Properties>
-<Item class="Script" referent="RBX28">
+<Item class="Script" referent="RBX30">
 <Properties>
 <string name="Name">GameManager</string>
 <ProtectedString name="Source"><![CDATA[
@@ -658,6 +715,8 @@ local ChatRequest = Remotes:WaitForChild("ChatRequest")
 local ChatUpdate = Remotes:WaitForChild("ChatUpdate")
 local QuestUpdate = Remotes:WaitForChild("QuestUpdate")
 local AuctionUpdate = Remotes:WaitForChild("AuctionUpdate")
+local AchievementsUpdate = Remotes:WaitForChild("AchievementsUpdate")
+local FameUpdate = Remotes:WaitForChild("FameUpdate")
 
 local saveStore = nil
 pcall(function()
@@ -670,8 +729,14 @@ local HALF = math.floor(CELLS / 2)
 local PLOT_WORLD = CELL * CELLS
 local PLOT_SPACING = PLOT_WORLD + 60
 
+local TweenService = game:GetService("TweenService")
+local lightingService = game:GetService("Lighting")
+
 local plots = {}
 local proposals = {}
+
+-- V13 : declarations avancees (assignees plus bas)
+local addGems, sendAchievements, checkAchievements, applySkinTint
 
 local function alliesList(data)
 	local list = {}
@@ -984,7 +1049,20 @@ local function saveData(player, data)
 		Prestige = data.prestige or 0,
 		Guild = data.guild or "",
 		Campaign = data.campaignLevel or 0,
+		Gems = data.gems or 0,
+		SeasonPoints = data.seasonPoints or 0,
+		CityColor = data.cityColor,
+		Skin = data.skin or "",
+		OwnedSkins = {},
+		Achievements = {},
+		Stats = data.stats or {},
 	}
+	for skinName in pairs(data.ownedSkins or {}) do
+		table.insert(payload.OwnedSkins, skinName)
+	end
+	for id in pairs(data.achievements or {}) do
+		table.insert(payload.Achievements, id)
+	end
 	for _, resName in ipairs({ "Wood", "Food", "Energy" }) do
 		local resStat = getStat(player, resName)
 		if resStat then
@@ -1122,9 +1200,152 @@ local function createPlot(player)
 		reinforcedBy = nil,
 		campaignLevel = (saved and saved.Campaign) or 0,
 		lastTunnel = 0,
+		gems = 0,
+		seasonPoints = 0,
+		skin = nil,
+		skinTint = nil,
+		ownedSkins = {},
+		achievements = {},
+		stats = { Built = 0, AttackWins = 0, Earned = 0, FastRich = nil },
+		cityColor = nil,
+		joinClock = os.clock(),
 	}
-	assignQuests(plots[player])
-	sendQuests(player, plots[player])
+	local pdata = plots[player]
+	if saved then
+		if type(saved.Gems) == "number" then
+			pdata.gems = math.floor(saved.Gems)
+		end
+		if type(saved.SeasonPoints) == "number" then
+			pdata.seasonPoints = math.floor(saved.SeasonPoints)
+		end
+		if type(saved.CityColor) == "number" and Config.CityColors[saved.CityColor] then
+			pdata.cityColor = saved.CityColor
+			local basePart = folder:FindFirstChild("Base")
+			if basePart then
+				basePart.Color = Config.CityColors[saved.CityColor].Color
+			end
+		end
+		if type(saved.Skin) == "string" then
+			for _, sk in ipairs(Config.Skins) do
+				if sk.Name == saved.Skin then
+					pdata.skin = sk.Name
+					pdata.skinTint = sk.Color
+					break
+				end
+			end
+		end
+		if type(saved.OwnedSkins) == "table" then
+			for _, skinName in ipairs(saved.OwnedSkins) do
+				pdata.ownedSkins[skinName] = true
+			end
+		end
+		if type(saved.Achievements) == "table" then
+			for _, id in ipairs(saved.Achievements) do
+				pdata.achievements[id] = true
+			end
+		end
+		if type(saved.Stats) == "table" then
+			pdata.stats = saved.Stats
+		end
+	end
+	assignQuests(pdata)
+	sendQuests(player, pdata)
+	sendAchievements(player, pdata)
+
+	-- V13 : decoration (arbres et fleurs autour de la ville)
+	local deco = Instance.new("Folder")
+	deco.Name = "Deco"
+	deco.Parent = folder
+	for decoIndex = 1, 6 do
+		local angle = (decoIndex / 6) * math.pi * 2
+		local tx = math.cos(angle) * (PLOT_WORLD / 2 + 8)
+		local tz = math.sin(angle) * (PLOT_WORLD / 2 + 8)
+		local trunk = Instance.new("Part")
+		trunk.Size = Vector3.new(1.5, 6, 1.5)
+		trunk.Position = origin + Vector3.new(tx, 3, tz)
+		trunk.Color = Color3.fromRGB(110, 80, 50)
+		trunk.Material = Enum.Material.Wood
+		trunk.Anchored = true
+		trunk.Parent = deco
+		local leaves = Instance.new("Part")
+		leaves.Shape = Enum.PartType.Ball
+		leaves.Size = Vector3.new(7, 7, 7)
+		leaves.Position = origin + Vector3.new(tx, 8, tz)
+		leaves.Color = Color3.fromRGB(60, 140, 60)
+		leaves.Material = Enum.Material.Grass
+		leaves.Anchored = true
+		leaves.Parent = deco
+	end
+	for flowerIndex = 1, 10 do
+		local flowerAngle = math.random() * math.pi * 2
+		local flowerRadius = PLOT_WORLD / 2 + math.random(2, 5)
+		local flower = Instance.new("Part")
+		flower.Shape = Enum.PartType.Ball
+		flower.Size = Vector3.new(0.9, 0.9, 0.9)
+		flower.Position = origin + Vector3.new(math.cos(flowerAngle) * flowerRadius, 0.6, math.sin(flowerAngle) * flowerRadius)
+		flower.Color = Color3.fromRGB(255, math.random(80, 200), math.random(120, 220))
+		flower.Anchored = true
+		flower.Parent = deco
+	end
+	-- V13 : oiseaux qui tournent au-dessus de la ville
+	for birdIndex = 1, 2 do
+		local bird = Instance.new("Part")
+		bird.Shape = Enum.PartType.Ball
+		bird.Size = Vector3.new(0.8, 0.6, 1.2)
+		bird.Color = Color3.fromRGB(30, 30, 30)
+		bird.Anchored = true
+		bird.CanCollide = false
+		bird.Parent = deco
+		task.spawn(function()
+			local t = math.random() * 10
+			while bird.Parent do
+				t = t + 0.08
+				local bx = math.cos(t) * (PLOT_WORLD / 2 + 14)
+				local bz = math.sin(t * 1.3) * (PLOT_WORLD / 2 + 10)
+				bird.CFrame = CFrame.new(origin + Vector3.new(bx, 22 + math.sin(t * 2) * 3, bz))
+				task.wait(0.08)
+			end
+		end)
+	end
+	-- V13 : citoyens qui marchent dans la ville
+	local npcColors = { Color3.fromRGB(230, 200, 170), Color3.fromRGB(150, 180, 230), Color3.fromRGB(220, 160, 160) }
+	for npcIndex = 1, 3 do
+		local npc = Instance.new("Part")
+		npc.Size = Vector3.new(1.5, 3, 1.5)
+		npc.Color = npcColors[npcIndex]
+		npc.Material = Enum.Material.SmoothPlastic
+		npc.Anchored = true
+		npc.CanCollide = false
+		npc.Parent = deco
+		task.spawn(function()
+			while npc.Parent do
+				local target = origin + Vector3.new(math.random(-HALF, HALF) * CELL, 1.8, math.random(-HALF, HALF) * CELL)
+				local distance = (target - npc.Position).Magnitude
+				local duration = math.max(1, distance / 6)
+				TweenService:Create(npc, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Position = target }):Play()
+				task.wait(duration + 0.5)
+			end
+		end)
+	end
+	-- V13 : voitures qui circulent
+	for carIndex = 1, 2 do
+		local car = Instance.new("Part")
+		car.Size = Vector3.new(2, 1.5, 4)
+		car.Color = carIndex == 1 and Color3.fromRGB(200, 60, 60) or Color3.fromRGB(60, 90, 200)
+		car.Material = Enum.Material.Metal
+		car.Anchored = true
+		car.CanCollide = false
+		car.Parent = deco
+		task.spawn(function()
+			while car.Parent do
+				local target = origin + Vector3.new(math.random(-HALF, HALF) * CELL, 1.2, math.random(-HALF, HALF) * CELL)
+				local distance = (target - car.Position).Magnitude
+				local duration = math.max(1, distance / 14)
+				TweenService:Create(car, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Position = target }):Play()
+				task.wait(duration + 0.3)
+			end
+		end)
+	end
 
 	local leaderstats = Instance.new("Folder")
 	leaderstats.Name = "leaderstats"
@@ -1138,6 +1359,7 @@ local function createPlot(player)
 
 	local stats = {
 		{ "Money", initialMoney },
+		{ "Gems", 0 },
 		{ "Population", 0 },
 		{ "Soldier", 0 },
 		{ "Tank", 0 },
@@ -1555,6 +1777,13 @@ local function placeBuilding(player, data, def, gx, gz, name)
 	local ground = data.origin + Vector3.new(gx * CELL, 0, gz * CELL)
 	local model = Builders[name](ground)
 	attachLabel(model, name, def.Population and 14 or 10)
+	if data.skinTint then
+		for _, part in ipairs(model:GetDescendants()) do
+			if part:IsA("BasePart") then
+				part.Color = part.Color:Lerp(data.skinTint, 0.55)
+			end
+		end
+	end
 	model.Parent = data.folder
 	data.cells[gx .. "," .. gz] = name
 
@@ -1876,6 +2105,10 @@ BuildRequest.OnServerEvent:Connect(function(player, name, gx, gz)
 	end
 	placeBuilding(player, data, def, gx, gz, name)
 	progressQuest(player, data, "Build", 1)
+	if name ~= "Road" then
+		data.stats.Built = (data.stats.Built or 0) + 1
+	end
+	checkAchievements(player, data)
 
 	if name == "Road" then
 		progressMission(player, data, "BuildRoads10", 1)
@@ -1998,6 +2231,29 @@ CodeRequest.OnServerEvent:Connect(function(player, code)
 
 	code = code:upper():gsub("%s+", "")
 	if code == "" then return end
+
+	-- V13 : codes bonus a duree limitee
+	for _, def in ipairs(Config.LimitedCodes or {}) do
+		if def.Code == code then
+			if os.time() > def.ExpiresAt then
+				notify(player, "Ce code bonus est expire !")
+				return
+			end
+			if data.usedCodes[code] then
+				notify(player, "Tu as deja utilise ce code !")
+				return
+			end
+			data.usedCodes[code] = true
+			local money = getStat(player, "Money")
+			if money and def.Money then
+				money.Value = money.Value + def.Money
+			end
+			addGems(player, data, def.Gems or 0)
+			local hoursLeft = math.floor((def.ExpiresAt - os.time()) / 3600)
+			notify(player, "CODE BONUS LIMITE : +" .. (def.Money or 0) .. "$ et +" .. (def.Gems or 0) .. " gemmes ! Expire dans " .. hoursLeft .. "h !")
+			return
+		end
+	end
 
 	local reward = Config.Codes[code]
 	if not reward then
@@ -2162,6 +2418,91 @@ local function endAuction()
 		EventUpdate:FireAllClients("ENCHERE TERMINEE", "Personne n'a enchere sur " .. auction.Item .. ".")
 	end
 	auction = nil
+end
+
+-- ============ V13 : GEMMES / TROPHEES / SKINS ============
+addGems = function(player, data, amount)
+	data.gems = (data.gems or 0) + amount
+	local stat = getStat(player, "Gems")
+	if stat then
+		stat.Value = data.gems
+	end
+end
+
+sendAchievements = function(player, data)
+	local payload = {}
+	for index, def in ipairs(Config.Achievements) do
+		payload[index] = { Id = def.Id, Desc = def.Desc, Reward = def.Reward, Done = data.achievements[def.Id] == true }
+	end
+	AchievementsUpdate:FireClient(player, payload)
+end
+
+local function unlockAchievement(player, data, id)
+	if data.achievements[id] then return end
+	for _, def in ipairs(Config.Achievements) do
+		if def.Id == id then
+			data.achievements[id] = true
+			addGems(player, data, def.Reward)
+			data.seasonPoints = (data.seasonPoints or 0) + 25
+			notify(player, "TROPHEE DEBLOQUE : " .. def.Desc .. " (+" .. def.Reward .. " gemmes) !")
+			sendAchievements(player, data)
+			return
+		end
+	end
+end
+
+checkAchievements = function(player, data)
+	local money = getStat(player, "Money")
+	if money and money.Value >= 1000000 then
+		unlockAchievement(player, data, "Millionnaire")
+	end
+	if armyPower(player, data) >= 100000 then
+		unlockAchievement(player, data, "Generalissime")
+	end
+	local buildingCount = 0
+	for _ in pairs(data.cells) do
+		buildingCount = buildingCount + 1
+	end
+	if buildingCount >= 40 then
+		unlockAchievement(player, data, "Batisseur")
+	end
+	if (data.prestige or 0) >= 1 then
+		unlockAchievement(player, data, "Prestige1")
+	end
+	if (data.campaignLevel or 0) >= #Config.Campaign then
+		unlockAchievement(player, data, "Campagne10")
+	end
+	for _, zone in pairs(zones) do
+		if zone.Owner == player.Name then
+			unlockAchievement(player, data, "Boss")
+			break
+		end
+	end
+	local soldiers = getStat(player, "Soldier")
+	if soldiers and soldiers.Value >= 100 then
+		unlockAchievement(player, data, "Empereur")
+	end
+	if money and money.Value >= 10000 and data.stats.FastRich == nil then
+		local joined = os.clock() - (data.joinClock or os.clock())
+		if joined < 300 then
+			data.stats.FastRich = math.floor(joined)
+			unlockAchievement(player, data, "RicheRapide")
+		end
+	end
+end
+
+applySkinTint = function(data)
+	local tint = data.skinTint
+	if not tint then return end
+	for _, model in ipairs(data.folder:GetChildren()) do
+		if model:IsA("Model") then
+			for _, part in ipairs(model:GetDescendants()) do
+				if part:IsA("BasePart") then
+					part.Color = part.Color:Lerp(tint, 0.55)
+				end
+			end
+		end
+	end
 end
 
 EconomyRequest.OnServerEvent:Connect(function(player, cmd, value, extra)
@@ -2373,6 +2714,7 @@ EconomyRequest.OnServerEvent:Connect(function(player, cmd, value, extra)
 		data.ammo = 0
 		data.debt = 0
 		data.prestige = (data.prestige or 0) + 1
+		checkAchievements(player, data)
 		money.Value = Config.StartMoney
 		for unitName in pairs(Config.UnitStats) do
 			local stat = getStat(player, unitName)
@@ -2401,6 +2743,8 @@ EconomyRequest.OnServerEvent:Connect(function(player, cmd, value, extra)
 		if power >= def.Power then
 			data.campaignLevel = level
 			money.Value = money.Value + def.Reward
+			data.seasonPoints = (data.seasonPoints or 0) + 10
+			checkAchievements(player, data)
 			notify(player, "CAMPAGNE " .. level .. " : " .. def.Name .. " CONQUIS ! +" .. def.Reward .. "$ !")
 			if level >= #Config.Campaign then
 				EventUpdate:FireAllClients("CAMPAGNE TERMINEE", player.Name .. " a fini la campagne solo (10 niveaux) !")
@@ -2497,7 +2841,9 @@ EconomyRequest.OnServerEvent:Connect(function(player, cmd, value, extra)
 		end
 		quest.Claimed = true
 		money.Value = money.Value + def.Reward
-		notify(player, "Quete reclamee : +" .. def.Reward .. "$ !")
+		addGems(player, data, 1)
+		data.seasonPoints = (data.seasonPoints or 0) + 50
+		notify(player, "Quete reclamee : +" .. def.Reward .. "$ et +1 gemme !")
 		sendQuests(player, data)
 	elseif cmd == "Bid" then
 		if not auction then
@@ -2549,6 +2895,7 @@ EconomyRequest.OnServerEvent:Connect(function(player, cmd, value, extra)
 		zone.Part.Color = Color3.fromRGB(70, 130, 220)
 		zone.Label.Text = "USINE DE " .. player.Name .. "\n+" .. (Config.ZoneIncome or 300) .. "$/cycle"
 		notify(player, "Zone neutre capturee ! +" .. (Config.ZoneIncome or 300) .. "$ par cycle !")
+		checkAchievements(player, data)
 		EventUpdate:FireAllClients("ZONE CAPTUREE", player.Name .. " a capture une usine abandonnee !")
 	elseif cmd == "GiftBuilding" then
 		local allyName = tostring(value or "")
@@ -2622,6 +2969,47 @@ EconomyRequest.OnServerEvent:Connect(function(player, cmd, value, extra)
 			target:Kick("Banni par le vote des joueurs de la ville.")
 			voteState = nil
 		end
+	elseif cmd == "BuySkin" then
+		local index = math.floor(tonumber(value) or 0)
+		local def = Config.Skins[index]
+		if not def or (def.Price or 0) == 0 then return end
+		if data.ownedSkins[def.Name] then
+			notify(player, "Tu possedes deja ce skin ! Equipe-le.")
+			return
+		end
+		if (data.gems or 0) < def.Price then
+			notify(player, "Il te faut " .. def.Price .. " gemmes ! (trophees, meteorites, tournoi, quetes...)")
+			return
+		end
+		data.gems = data.gems - def.Price
+		local gemsStat = getStat(player, "Gems")
+		if gemsStat then
+			gemsStat.Value = data.gems
+		end
+		data.ownedSkins[def.Name] = true
+		notify(player, "Skin " .. def.Name .. " achete ! Equipe-le dans la BOUTIQUE.")
+	elseif cmd == "EquipSkin" then
+		local index = math.floor(tonumber(value) or 0)
+		local def = Config.Skins[index]
+		if not def then return end
+		if (def.Price or 0) > 0 and not data.ownedSkins[def.Name] then
+			notify(player, "Tu ne possedes pas ce skin ! Achete-le d'abord.")
+			return
+		end
+		data.skin = def.Name
+		data.skinTint = def.Color
+		applySkinTint(data)
+		notify(player, "Skin " .. def.Name .. " equipe sur tous tes batiments !")
+	elseif cmd == "CityColor" then
+		local index = math.floor(tonumber(value) or 0)
+		local def = Config.CityColors[index]
+		if not def then return end
+		data.cityColor = index
+		local basePart = data.folder:FindFirstChild("Base")
+		if basePart then
+			basePart.Color = def.Color
+		end
+		notify(player, "Couleur de ville : " .. def.Name .. " !")
 	elseif cmd == "Surrender" then
 		if not (data.tributeUntil and os.clock() < data.tributeUntil) then
 			notify(player, "Ta ville n'est pas occupee !")
@@ -2886,6 +3274,9 @@ AttackRequest.OnServerEvent:Connect(function(player, action, targetName)
 
 		progressMission(player, data, "WinAttack", 1)
 		progressQuest(player, data, "Attack", 1)
+		data.stats.AttackWins = (data.stats.AttackWins or 0) + 1
+		data.seasonPoints = (data.seasonPoints or 0) + 100
+		checkAchievements(player, data)
 		notify(player, "VICTOIRE ! Tu as pille " .. stolen .. "$ + " .. (Config.WarTax or 500) .. "$ de taxes de guerre a " .. targetName .. ".")
 		notify(target, player.Name .. " a attaque ta ville ! Tu perds la moitie de ton armee et " .. stolen .. "$.")
 	else
@@ -3122,6 +3513,35 @@ end
 createBots()
 applyWeather(1)
 
+-- V13 : avions qui traversent le ciel
+task.spawn(function()
+	while true do
+		task.wait(90)
+		local plane = Instance.new("Part")
+		plane.Name = "PassengerPlane"
+		plane.Size = Vector3.new(8, 3, 14)
+		plane.Color = Color3.fromRGB(240, 240, 240)
+		plane.Material = Enum.Material.SmoothPlastic
+		plane.Anchored = true
+		plane.CanCollide = false
+		local startZ = math.random(-200, 200)
+		plane.CFrame = CFrame.new(Vector3.new(-300, 80, startZ), Vector3.new(300, 80, startZ))
+		plane.Parent = workspace
+		local direction = (Vector3.new(300, 80, startZ) - plane.Position).Unit
+		TweenService:Create(plane, TweenInfo.new(12, Enum.EasingStyle.Linear), { Position = plane.Position + direction * 650 }):Play()
+		task.delay(13, function()
+			plane:Destroy()
+		end)
+	end
+end)
+
+-- V13 : annonce de l'evenement saisonnier
+if seasonEvent then
+	task.delay(5, function()
+		EventUpdate:FireAllClients("EVENEMENT SAISONNIER", seasonEvent .. " est arrive ! Collectibles speciaux sur la map !")
+	end)
+end
+
 -- ============ V12 : ZONES NEUTRES A CONQUERIR ============
 for zoneIndex = 1, 3 do
 	local zonePart = Instance.new("Part")
@@ -3287,10 +3707,48 @@ end)
 
 local elapsed = 0
 local nextWeatherAt = 120
+local dayTime = 0
+local nightState = false
+local meteorCount = 0
+local weeklyTreasureWeek = 0
+local tournamentDayKey = nil
+local seasonStartKey = os.date("%Y-%m")
+local seasonEvent = Config.SeasonEvents[os.date("*t").month]
 task.spawn(function()
 	while true do
 		task.wait(1)
 		elapsed = elapsed + 1
+
+		-- V13 : cycle jour/nuit avec fenetres allumees la nuit
+		dayTime = (dayTime + 1) % (Config.DayLength or 600)
+		local dayHour = dayTime / (Config.DayLength or 600) * 24
+		lightingService.ClockTime = dayHour
+		local nightNow = dayHour < 6.5 or dayHour > 18.5
+		if nightNow ~= nightState then
+			nightState = nightNow
+			for player, data in pairs(plots) do
+				for _, model in ipairs(data.folder:GetChildren()) do
+					if model:IsA("Model") then
+						local main = model:FindFirstChild("Main")
+						if main and (model.Name == "SmallHouse" or model.Name == "Apartment" or model.Name == "Cafe" or model.Name == "Hotel") then
+							local windowLight = main:FindFirstChild("WindowLight")
+							if nightNow then
+								if not windowLight then
+									windowLight = Instance.new("PointLight")
+									windowLight.Name = "WindowLight"
+									windowLight.Color = Color3.fromRGB(255, 220, 140)
+									windowLight.Range = 12
+									windowLight.Brightness = 1.5
+									windowLight.Parent = main
+								end
+							elseif windowLight then
+								windowLight:Destroy()
+							end
+						end
+					end
+				end
+			end
+		end
 
 		if elapsed % 2 == 0 then
 			for player, data in pairs(plots) do
@@ -3379,6 +3837,7 @@ task.spawn(function()
 					end
 					progressMission(player, data, "Earn2000", gained)
 					progressQuest(player, data, "Earn", gained)
+					data.stats.Earned = (data.stats.Earned or 0) + gained
 				end
 			end
 		end
@@ -3578,6 +4037,181 @@ task.spawn(function()
 			chest.Parent = workspace
 		end
 
+
+		-- V13 : pluie de meteorites (collectible thematique selon la saison)
+		if elapsed % (Config.MeteorInterval or 150) == 0 and elapsed > 0 and meteorCount < 2 then
+			meteorCount = meteorCount + 1
+			local theme = { Name = "Meteore", Color = Color3.fromRGB(255, 90, 40) }
+			if seasonEvent == "Noel" then
+				theme = { Name = "Cadeau de Noel", Color = Color3.fromRGB(220, 50, 60) }
+			elseif seasonEvent == "Halloween" then
+				theme = { Name = "Citrouille", Color = Color3.fromRGB(255, 140, 30) }
+			elseif seasonEvent == "Paques" then
+				theme = { Name = "Oeuf de Paques", Color = Color3.fromRGB(140, 220, 255) }
+			end
+			local meteor = Instance.new("Part")
+			meteor.Name = "SeasonCollectible"
+			meteor.Shape = Enum.PartType.Ball
+			meteor.Size = Vector3.new(4, 4, 4)
+			meteor.Position = Vector3.new(math.random(-4, 10) * PLOT_SPACING, 3, math.random(-150, 150))
+			meteor.Color = theme.Color
+			meteor.Material = Enum.Material.Neon
+			meteor.Anchored = true
+			local claimed = false
+			meteor.Touched:Connect(function(hit)
+				if claimed then return end
+				local touchPlayer = Players:GetPlayerFromCharacter(hit.Parent)
+				if touchPlayer and plots[touchPlayer] then
+					claimed = true
+					local money = getStat(touchPlayer, "Money")
+					if money then
+						money.Value = money.Value + (Config.MeteorReward or 300)
+					end
+					addGems(touchPlayer, plots[touchPlayer], Config.MeteorGems or 1)
+					notify(touchPlayer, theme.Name .. " collecte ! +" .. (Config.MeteorReward or 300) .. "$ et +" .. (Config.MeteorGems or 1) .. " gemme !")
+					meteor:Destroy()
+					meteorCount = meteorCount - 1
+				end
+			end)
+			meteor.Parent = workspace
+		end
+
+		-- V13 : chasse au tresor hebdomadaire
+		local weekKey = math.floor(os.time() / 604800)
+		if weekKey ~= weeklyTreasureWeek then
+			weeklyTreasureWeek = weekKey
+			local treasure = Instance.new("Part")
+			treasure.Name = "WeeklyTreasure"
+			treasure.Shape = Enum.PartType.Ball
+			treasure.Size = Vector3.new(6, 6, 6)
+			treasure.Position = Vector3.new(math.random(0, 9) * PLOT_SPACING, 4, math.random(-250, 250))
+			treasure.Color = Color3.fromRGB(255, 215, 0)
+			treasure.Material = Enum.Material.Neon
+			treasure.Anchored = true
+			local claimedTreasure = false
+			treasure.Touched:Connect(function(hit)
+				if claimedTreasure then return end
+				local touchPlayer = Players:GetPlayerFromCharacter(hit.Parent)
+				if touchPlayer and plots[touchPlayer] then
+					claimedTreasure = true
+					local money = getStat(touchPlayer, "Money")
+					if money then
+						money.Value = money.Value + (Config.WeeklyTreasureMoney or 10000)
+					end
+					addGems(touchPlayer, plots[touchPlayer], Config.WeeklyTreasureGems or 10)
+					notify(touchPlayer, "TRESOR HEBDOMADAIRE ! +" .. (Config.WeeklyTreasureMoney or 10000) .. "$ et +" .. (Config.WeeklyTreasureGems or 10) .. " gemmes !")
+					EventUpdate:FireAllClients("TRESOR HEBDO", touchPlayer.Name .. " a trouve le tresor hebdomadaire !")
+					treasure:Destroy()
+				end
+			end)
+			treasure.Parent = workspace
+			EventUpdate:FireAllClients("CHASSE AU TRESOR", "Le tresor hebdomadaire est apparu sur la map ! Cherche la boule doree !")
+		end
+
+		-- V13 : tournoi du vendredi (bracket automatique)
+		local nowT = os.date("*t")
+		if nowT.wday == (Config.TournamentDay or 6) and nowT.hour == (Config.TournamentHour or 20) then
+			local dayKey = os.date("%Y-%m-%d")
+			if tournamentDayKey ~= dayKey then
+				local bracket = {}
+				for player, data in pairs(plots) do
+					table.insert(bracket, { Name = player.Name, Power = math.floor(armyPower(player, data)) })
+				end
+				if #bracket >= 2 then
+					tournamentDayKey = dayKey
+					task.spawn(function()
+						table.sort(bracket, function(a, b)
+							return a.Power > b.Power
+						end)
+						local round = 1
+						while #bracket > 1 do
+							local nextRound = {}
+							for i = 1, #bracket, 2 do
+								if bracket[i + 1] then
+									local winner = bracket[i]
+									if math.random(1, 100) <= 25 then
+										winner = bracket[i + 1]
+									end
+									local loser = (winner == bracket[i]) and bracket[i + 1] or bracket[i]
+									table.insert(nextRound, winner)
+									EventUpdate:FireAllClients("TOURNOI (manche " .. round .. ")", winner.Name .. " bat " .. loser.Name .. " !")
+									task.wait(5)
+								else
+									table.insert(nextRound, bracket[i])
+								end
+							end
+							bracket = nextRound
+							round = round + 1
+						end
+						local champion = Players:FindFirstChild(bracket[1].Name)
+						EventUpdate:FireAllClients("TOURNOI TERMINE", bracket[1].Name .. " remporte le tournoi du vendredi !")
+						if champion and plots[champion] then
+							local money = getStat(champion, "Money")
+							if money then
+								money.Value = money.Value + 10000
+							end
+							addGems(champion, plots[champion], Config.TournamentGems or 75)
+							notify(champion, "CHAMPION DU TOURNOI ! +10000$ et +" .. (Config.TournamentGems or 75) .. " gemmes !")
+						end
+					end)
+				end
+			end
+		end
+
+		-- V13 : rollover de la saison classee (toutes les heures)
+		if elapsed % 3600 == 0 and elapsed > 0 then
+			local currentSeason = os.date("%Y-%m")
+			if currentSeason ~= seasonStartKey then
+				local ranked = {}
+				for player, data in pairs(plots) do
+					if (data.seasonPoints or 0) > 0 then
+						table.insert(ranked, { Player = player, Points = data.seasonPoints })
+					end
+				end
+				table.sort(ranked, function(a, b)
+					return a.Points > b.Points
+				end)
+				for rank, entry in ipairs(ranked) do
+					if rank <= 3 then
+						local gems = (Config.SeasonGems or { 100, 50, 25 })[rank]
+						addGems(entry.Player, plots[entry.Player], gems)
+						notify(entry.Player, "SAISON TERMINEE : rank #" .. rank .. " (+" .. gems .. " gemmes) !")
+						if rank == 1 then
+							plots[entry.Player].ownedSkins["Or"] = true
+							notify(entry.Player, "Skin exclusif OR debloque ! Equipe-le dans la BOUTIQUE !")
+						end
+					end
+					plots[entry.Player].seasonPoints = 0
+				end
+				seasonStartKey = currentSeason
+				EventUpdate:FireAllClients("NOUVELLE SAISON", "Une nouvelle saison classee commence ! Points via attaques, quetes et trophees !")
+			end
+		end
+
+		-- V13 : palmares permanent (serveur)
+		if elapsed % 20 == 0 and elapsed > 0 then
+			local bestAttacker, bestBuilder, bestRich = nil, nil, nil
+			for player, data in pairs(plots) do
+				local stats = data.stats or {}
+				if not bestAttacker or (stats.AttackWins or 0) > bestAttacker.Value then
+					bestAttacker = { Name = player.Name, Value = stats.AttackWins or 0 }
+				end
+				if not bestBuilder or (stats.Built or 0) > bestBuilder.Value then
+					bestBuilder = { Name = player.Name, Value = stats.Built or 0 }
+				end
+				if stats.FastRich and (not bestRich or stats.FastRich < bestRich.Value) then
+					bestRich = { Name = player.Name, Value = stats.FastRich }
+				end
+			end
+			FameUpdate:FireAllClients(bestAttacker, bestBuilder, bestRich)
+		end
+
+		if elapsed % 10 == 0 then
+			for player, data in pairs(plots) do
+				checkAchievements(player, data)
+			end
+		end
+
 		if elapsed % Config.LeaderboardInterval == 0 then
 			local entries = {}
 			for player, data in pairs(plots) do
@@ -3646,15 +4280,15 @@ end)
 </Properties>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX29">
+<Item class="StarterPlayer" referent="RBX31">
 <Properties>
 <string name="Name">StarterPlayer</string>
 </Properties>
-<Item class="StarterPlayerScripts" referent="RBX30">
+<Item class="StarterPlayerScripts" referent="RBX32">
 <Properties>
 <string name="Name">StarterPlayerScripts</string>
 </Properties>
-<Item class="LocalScript" referent="RBX31">
+<Item class="LocalScript" referent="RBX33">
 <Properties>
 <string name="Name">ClientMain</string>
 <ProtectedString name="Source"><![CDATA[
@@ -3683,6 +4317,8 @@ local ChatRequest = Remotes:WaitForChild("ChatRequest")
 local ChatUpdate = Remotes:WaitForChild("ChatUpdate")
 local QuestUpdate = Remotes:WaitForChild("QuestUpdate")
 local AuctionUpdate = Remotes:WaitForChild("AuctionUpdate")
+local AchievementsUpdate = Remotes:WaitForChild("AchievementsUpdate")
+local FameUpdate = Remotes:WaitForChild("FameUpdate")
 local Notify = Remotes:WaitForChild("Notify")
 local EventUpdate = Remotes:WaitForChild("EventUpdate")
 local LeaderboardUpdate = Remotes:WaitForChild("LeaderboardUpdate")
@@ -3816,7 +4452,7 @@ end
 local leaderstats = player:WaitForChild("leaderstats")
 
 -- ============ HAUT GAUCHE : ARGENT ============
-local moneyPanel = makePanel(gui, UDim2.new(0, 210, 0, 94), UDim2.new(0, 8, 0, 8))
+local moneyPanel = makePanel(gui, UDim2.new(0, 210, 0, 116), UDim2.new(0, 8, 0, 8))
 moneyPanel.BackgroundColor3 = Color3.fromRGB(20, 40, 25)
 local moneyLabel = makeLabel(moneyPanel, "$ 0", UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 0, 4), {
 	TextColor3 = Color3.fromRGB(120, 255, 140),
@@ -3847,6 +4483,18 @@ popStat.Changed:Connect(function(value)
 	popLabel.Text = "Citoyens : " .. formatNumber(value)
 end)
 popLabel.Text = "Citoyens : " .. formatNumber(popStat.Value)
+local gemsLabel = makeLabel(moneyPanel, "Gemmes : 0", UDim2.new(1, -16, 0, 20), UDim2.new(0, 8, 0, 92), {
+	TextColor3 = Color3.fromRGB(140, 220, 255),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+	Font = Enum.Font.GothamBold,
+})
+local gemsStat = leaderstats:WaitForChild("Gems")
+gemsStat.Changed:Connect(function(value)
+	gemsLabel.Text = "Gemmes : " .. formatNumber(value)
+end)
+gemsLabel.Text = "Gemmes : " .. formatNumber(gemsStat.Value)
 
 -- ============ HAUT CENTRE : GROS BOUTONS ============
 local topBuyButton = makeButton(gui, "ACHETER", UDim2.new(0, 150, 0, 52), UDim2.new(0.5, -240, 0, 8), Color3.fromRGB(130, 70, 200))
@@ -3865,6 +4513,8 @@ local leftDefs = {
 	{ "ALLIANCE", Color3.fromRGB(90, 110, 200) },
 	{ "QUETES", Color3.fromRGB(180, 150, 60) },
 	{ "CHAT", Color3.fromRGB(60, 150, 150) },
+	{ "TROPHEES", Color3.fromRGB(200, 170, 50) },
+	{ "BOUTIQUE", Color3.fromRGB(170, 80, 160) },
 }
 local leftButtons = {}
 for index, def in ipairs(leftDefs) do
@@ -3873,7 +4523,7 @@ for index, def in ipairs(leftDefs) do
 	leftButtons[def[1]] = button
 end
 
-local minimapPanel = makePanel(gui, UDim2.new(0, 130, 0, 110), UDim2.new(0, 8, 0, 240))
+local minimapPanel = makePanel(gui, UDim2.new(0, 130, 0, 110), UDim2.new(0, 8, 0, 380))
 makeLabel(minimapPanel, "MINI-CARTE", UDim2.new(1, -10, 0, 18), UDim2.new(0, 5, 0, 2), {
 	TextColor3 = Color3.fromRGB(255, 220, 120),
 	TextScaled = false,
@@ -4966,6 +5616,138 @@ chatClose.MouseButton1Click:Connect(function()
 	openWindow = nil
 end)
 
+-- ============ V13 : FENETRE TROPHEES & PALMARES ============
+local trophyWindow, trophyClose = makeWindow("TROPHEES & PALMARES", 320, 340)
+local fameLabel = makeLabel(trophyWindow, "Palmares en cours...", UDim2.new(1, -16, 0, 62), UDim2.new(0, 8, 0, 30), {
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 12,
+	TextWrapped = true,
+	Font = Enum.Font.Gotham,
+})
+local trophyScroll = makeScroll(trophyWindow, UDim2.new(0, 8, 0, 96), UDim2.new(1, -16, 1, -104))
+AchievementsUpdate.OnClientEvent:Connect(function(payload)
+	for _, child in ipairs(trophyScroll:GetChildren()) do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+	for _, ach in ipairs(payload or {}) do
+		local status = ach.Done and "DEBLOQUE !" or (ach.Reward .. " gemmes a gagner")
+		local color = ach.Done and Color3.fromRGB(40, 170, 70) or Color3.fromRGB(70, 80, 100)
+		local button = makeButton(trophyScroll, ach.Desc .. "\n" .. status, UDim2.new(1, -6, 0, 40), UDim2.new(0, 0, 0, 0), color)
+		button.TextSize = 12
+	end
+end)
+FameUpdate.OnClientEvent:Connect(function(attacker, builder, rich)
+	fameLabel.Text = "PALMARES PERMANENT"
+		.. "\nMeilleur attaquant : " .. (attacker and (attacker.Name .. " (" .. attacker.Value .. ")") or "-")
+		.. "\nMeilleur batisseur : " .. (builder and (builder.Name .. " (" .. builder.Value .. ")") or "-")
+		.. "\nRiche le plus rapide : " .. (rich and (rich.Name .. " (" .. rich.Value .. "s)") or "-")
+end)
+
+-- ============ V13 : FENETRE BOUTIQUE (gemmes) ============
+local shopWindow, shopClose = makeWindow("BOUTIQUE (gemmes)", 320, 400)
+local shopGemsLabel = makeLabel(shopWindow, "Gemmes : 0", UDim2.new(1, -16, 0, 22), UDim2.new(0, 8, 0, 30), {
+	TextColor3 = Color3.fromRGB(140, 220, 255),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 15,
+})
+gemsStat.Changed:Connect(function(value)
+	shopGemsLabel.Text = "Gemmes : " .. formatNumber(value)
+end)
+local shopScroll = makeScroll(shopWindow, UDim2.new(0, 8, 0, 56), UDim2.new(1, -16, 1, -64))
+makeLabel(shopScroll, "SKINS DE BATIMENTS", UDim2.new(1, -8, 0, 18), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+for skinIndex, sk in ipairs(Config.Skins or {}) do
+	local priceText = (sk.Price or 0) == 0 and "gratuit" or ((sk.Price) .. " gemmes")
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -4, 0, 54)
+	row.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
+	row.BorderSizePixel = 0
+	local rowCorner = Instance.new("UICorner")
+	rowCorner.CornerRadius = UDim.new(0, 6)
+	rowCorner.Parent = row
+	row.Parent = shopScroll
+	local skinInfo = makeLabel(row, "SKIN " .. sk.Name .. "\n" .. priceText .. " - " .. (sk.Desc or ""), UDim2.new(1, -140, 1, -6), UDim2.new(0, 6, 0, 3), {
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextScaled = false,
+		TextSize = 11,
+		Font = Enum.Font.Gotham,
+	})
+	skinInfo.ZIndex = 11
+	local equipButton = makeButton(row, "EQUIPER", UDim2.new(0, 60, 0, 26), UDim2.new(1, -64, 0, 14), Color3.fromRGB(40, 150, 90))
+	equipButton.ZIndex = 11
+	equipButton.TextSize = 11
+	equipButton.MouseButton1Click:Connect(function()
+		EconomyRequest:FireServer("EquipSkin", skinIndex)
+	end)
+	if (sk.Price or 0) > 0 then
+		local buyButton = makeButton(row, "ACHETER", UDim2.new(0, 64, 0, 26), UDim2.new(1, -130, 0, 14), Color3.fromRGB(180, 140, 40))
+		buyButton.ZIndex = 11
+		buyButton.TextSize = 11
+		buyButton.MouseButton1Click:Connect(function()
+			EconomyRequest:FireServer("BuySkin", skinIndex)
+		end)
+	end
+end
+makeLabel(shopScroll, "COULEUR DE VILLE (gratuit)", UDim2.new(1, -8, 0, 18), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+for colorIndex, cdef in ipairs(Config.CityColors or {}) do
+	local button = makeButton(shopScroll, cdef.Name, UDim2.new(1, -6, 0, 26), UDim2.new(0, 0, 0, 0), cdef.Color)
+	button.TextSize = 13
+	button.MouseButton1Click:Connect(function()
+		EconomyRequest:FireServer("CityColor", colorIndex)
+	end)
+end
+
+-- ============ V13 : MODE PHOTO + CAMERA + AMBIANCE ============
+player.CameraMaxZoomDistance = 500
+player.CameraMinZoomDistance = 4
+local photoGui = Instance.new("ScreenGui")
+photoGui.Name = "PhotoModeGui"
+photoGui.ResetOnSpawn = false
+photoGui.Parent = playerGui
+local photoExit = makeButton(photoGui, "AFFICHER L'UI", UDim2.new(0, 120, 0, 36), UDim2.new(1, -128, 1, -46), Color3.fromRGB(60, 60, 70))
+photoExit.Visible = false
+photoExit.MouseButton1Click:Connect(function()
+	gui.Enabled = true
+	photoExit.Visible = false
+end)
+local photoButton = makeButton(gui, "PHOTO", UDim2.new(0, 70, 0, 36), UDim2.new(1, -78, 0, 8), Color3.fromRGB(90, 60, 120))
+photoButton.TextSize = 14
+photoButton.MouseButton1Click:Connect(function()
+	gui.Enabled = false
+	photoExit.Visible = true
+end)
+local ambience = Instance.new("Sound")
+ambience.Name = "WeatherAmbience"
+ambience.SoundId = "rbxasset://sounds/swoosh.wav"
+ambience.Looped = true
+ambience.Volume = 0.05
+ambience.Parent = game:GetService("SoundService")
+ambience:Play()
+EventUpdate.OnClientEvent:Connect(function(title)
+	if type(title) == "string" and title:sub(1, 6) == "METEO " then
+		if string.find(title, "STORM") or string.find(title, "ORAGE") then
+			ambience.PlaybackSpeed = 0.5
+		elseif string.find(title, "FOG") or string.find(title, "BROUILLARD") then
+			ambience.PlaybackSpeed = 0.8
+		else
+			ambience.PlaybackSpeed = 1
+		end
+	end
+end)
+
 -- ============ FENETRE PAYS ============
 local paysWindow, paysClose = makeWindow("PAYS DU MONDE", 340, 300)
 local paysList = makeScroll(paysWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
@@ -5148,6 +5930,12 @@ end)
 leftButtons["QUETES"].MouseButton1Click:Connect(function()
 	toggleWindow(questsWindow)
 end)
+leftButtons["TROPHEES"].MouseButton1Click:Connect(function()
+	toggleWindow(trophyWindow)
+end)
+leftButtons["BOUTIQUE"].MouseButton1Click:Connect(function()
+	toggleWindow(shopWindow)
+end)
 
 inventoryClose.MouseButton1Click:Connect(function()
 	inventoryWindow.Visible = false
@@ -5171,6 +5959,14 @@ allianceClose.MouseButton1Click:Connect(function()
 end)
 questsClose.MouseButton1Click:Connect(function()
 	questsWindow.Visible = false
+	openWindow = nil
+end)
+trophyClose.MouseButton1Click:Connect(function()
+	trophyWindow.Visible = false
+	openWindow = nil
+end)
+shopClose.MouseButton1Click:Connect(function()
+	shopWindow.Visible = false
 	openWindow = nil
 end)
 paysClose.MouseButton1Click:Connect(function()

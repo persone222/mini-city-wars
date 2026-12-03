@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v12
+# Mini City Wars (Roblox) — v13
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.

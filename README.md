@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v7
+# Mini City Wars (Roblox) — v8
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -9,6 +9,18 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 2. Ouvre **Roblox Studio**
 3. Menu **File > Open from File...** et selectionne `MiniCityWars.rbxlx`
 4. **F5** pour tester en solo, ou **File > Publish to Roblox** pour jouer a plusieurs
+
+## Nouveautes v8
+
+- **INTERFACE ENTIEREMENT REFAITE** dans le style des grands jeux de ville :
+  - **En haut au centre** : 3 gros boutons **ACHETER** (violet), **PAYS** (vert), **VOYAGER** (bleu)
+  - **En haut a gauche** : compteur d'argent vert style tycoon ($ avec separateurs de milliers) + citoyens
+  - **A gauche** : boutons lateraux **RECHERCHE**, **ALLIANCE**, **QUETES** (chacun ouvre sa fenetre)
+  - **En haut a droite** : panneau **MA VILLE** (Militaire, Citoyens, Recherche, Batiments, Bouclier ACTIF/OFF)
+  - **En bas** : 3 gros boutons **INVENTAIRE** (orange), **MILITAIRE** (rose), **MENU** (gris) + ACHETER/VENDRE/ANNULER
+- **Popup BIENVENUE DE NOUVEAU !** : ton pays travaille pendant ton absence ! A ton retour, tu gagnes de l'argent hors-ligne (jusqu'a 1h d'absence, selon ta richesse, max 500 000$) avec le popup et son bouton **GENIAL !**
+- **Fenetre MENU** : classement en direct, code bonus, et panneau admin (si admin)
+- Tous les montants sont affiches avec separateurs de milliers ($ 1 234 567)
 
 ## Nouveautes v7
 

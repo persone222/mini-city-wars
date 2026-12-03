@@ -569,6 +569,7 @@ local function saveData(player, data)
 		Jet = 0,
 		Research = data.research or 0,
 		Upgrades = data.upgrades or {},
+		LastSave = os.time(),
 	}
 	local money = getStat(player, "Money")
 	if money then
@@ -672,6 +673,24 @@ local function createPlot(player)
 	end
 
 	leaderstats.Parent = player
+
+	if saved and type(saved.LastSave) == "number" then
+		local away = os.time() - saved.LastSave
+		if away < 0 then away = 0 end
+		if away > 3600 then away = 3600 end
+		if away > 60 then
+			local rate = 10 + math.floor((saved.Money or 0) * 0.0002)
+			local gain = math.floor(away * rate)
+			if gain > 500000 then gain = 500000 end
+			if gain > 0 then
+				local money = getStat(player, "Money")
+				if money then
+					money.Value = money.Value + gain
+				end
+				notify(player, "BIENVENUE|" .. gain)
+			end
+		end
+	end
 
 	assignMissions(plots[player])
 	sendMissions(player, plots[player])
@@ -1848,6 +1867,7 @@ task.spawn(function()
 					Buildings = buildingCount,
 					Population = pop and pop.Value or 0,
 					Bot = false,
+					Shield = os.clock() < data.fairUntil,
 				})
 			end
 			if botData then
@@ -1909,6 +1929,7 @@ local camera = workspace.CurrentCamera
 
 local buildMode = nil
 local selectedName = nil
+local openWindow = nil
 
 local playerGui = player:WaitForChild("PlayerGui")
 
@@ -1967,6 +1988,19 @@ local function makePanel(parent, size, position)
 	return frame
 end
 
+local function makeScroll(parent, position, size)
+	local scroll = Instance.new("ScrollingFrame")
+	scroll.Size = size
+	scroll.Position = position
+	scroll.BackgroundTransparency = 1
+	scroll.BorderSizePixel = 0
+	scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	scroll.ScrollBarThickness = 4
+	scroll.Parent = parent
+	return scroll
+end
+
 local function playSound(soundId)
 	local sound = Instance.new("Sound")
 	sound.SoundId = soundId
@@ -1980,37 +2014,427 @@ local function playSound(soundId)
 	end)
 end
 
-local hudNames = {
-	Money = "Argent",
-	Population = "Population",
-	Soldier = "Soldats",
-	Tank = "Tanks",
-	Heli = "Helicos",
-	Jet = "Jets",
-	Research = "Recherche",
-}
-local hudOrder = { "Money", "Population", "Soldier", "Tank", "Heli", "Jet", "Research" }
-
-local hud = makePanel(gui, UDim2.new(0, 180, 0, 183), UDim2.new(0, 8, 0, 8))
-local leaderstats = player:WaitForChild("leaderstats")
-for index, statName in ipairs(hudOrder) do
-	local line = makeLabel(hud, hudNames[statName] .. " : 0", UDim2.new(1, -16, 0, 24), UDim2.new(0, 8, 0, (index - 1) * 25 + 4))
-	local stat = leaderstats:WaitForChild(statName)
-	local function update()
-		line.Text = hudNames[statName] .. " : " .. stat.Value
-	end
-	stat.Changed:Connect(update)
-	update()
+local function formatNumber(n)
+	local s = tostring(math.floor(n))
+	local reversed = s:reverse()
+	local formatted = reversed:gsub("(%d%d%d)", "%1 ")
+	formatted = formatted:reverse()
+	formatted = formatted:gsub("^%s+", "")
+	return (formatted)
 end
 
-local codePanel = makePanel(gui, UDim2.new(0, 180, 0, 76), UDim2.new(0, 8, 0, 196))
-makeLabel(codePanel, "CODE BONUS", UDim2.new(1, -10, 0, 18), UDim2.new(0, 5, 0, 2), {
+local function makeWindow(title, width, height)
+	local win = makePanel(gui, UDim2.new(0, width, 0, height), UDim2.new(0.5, -width / 2, 0.5, -height / 2))
+	win.ZIndex = 10
+	win.Visible = false
+	local titleText = makeLabel(win, title, UDim2.new(1, -80, 0, 26), UDim2.new(0, 10, 0, 4), {
+		TextColor3 = Color3.fromRGB(255, 220, 120),
+	})
+	titleText.ZIndex = 11
+	local closeButton = makeButton(win, "X", UDim2.new(0, 28, 0, 24), UDim2.new(1, -34, 0, 4), Color3.fromRGB(180, 60, 60))
+	closeButton.ZIndex = 11
+	closeButton.TextSize = 14
+	return win, closeButton
+end
+
+local function toggleWindow(win)
+	if openWindow and openWindow ~= win then
+		openWindow.Visible = false
+	end
+	win.Visible = not win.Visible
+	if win.Visible then
+		openWindow = win
+		playSound("rbxasset://sounds/electronicpingshort.wav")
+	else
+		openWindow = nil
+	end
+end
+
+local leaderstats = player:WaitForChild("leaderstats")
+
+-- ============ HAUT GAUCHE : ARGENT ============
+local moneyPanel = makePanel(gui, UDim2.new(0, 210, 0, 70), UDim2.new(0, 8, 0, 8))
+moneyPanel.BackgroundColor3 = Color3.fromRGB(20, 40, 25)
+local moneyLabel = makeLabel(moneyPanel, "$ 0", UDim2.new(1, -16, 0, 38), UDim2.new(0, 8, 0, 4), {
+	TextColor3 = Color3.fromRGB(120, 255, 140),
+	TextXAlignment = Enum.TextXAlignment.Left,
+})
+moneyLabel.TextSize = 30
+local popLabel = makeLabel(moneyPanel, "Citoyens : 0", UDim2.new(1, -16, 0, 20), UDim2.new(0, 8, 0, 44), {
+	TextColor3 = Color3.fromRGB(200, 230, 200),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+	Font = Enum.Font.Gotham,
+})
+local moneyStat = leaderstats:WaitForChild("Money")
+moneyStat.Changed:Connect(function(value)
+	moneyLabel.Text = "$ " .. formatNumber(value)
+end)
+moneyLabel.Text = "$ " .. formatNumber(moneyStat.Value)
+local popStat = leaderstats:WaitForChild("Population")
+popStat.Changed:Connect(function(value)
+	popLabel.Text = "Citoyens : " .. formatNumber(value)
+end)
+popLabel.Text = "Citoyens : " .. formatNumber(popStat.Value)
+
+-- ============ HAUT CENTRE : GROS BOUTONS ============
+local topBuyButton = makeButton(gui, "ACHETER", UDim2.new(0, 150, 0, 52), UDim2.new(0.5, -240, 0, 8), Color3.fromRGB(130, 70, 200))
+topBuyButton.TextSize = 22
+local topPaysButton = makeButton(gui, "PAYS", UDim2.new(0, 150, 0, 52), UDim2.new(0.5, -75, 0, 8), Color3.fromRGB(40, 160, 70))
+topPaysButton.TextSize = 22
+local topTravelButton = makeButton(gui, "VOYAGER", UDim2.new(0, 150, 0, 52), UDim2.new(0.5, 90, 0, 8), Color3.fromRGB(50, 110, 200))
+topTravelButton.TextSize = 22
+
+local infoBar = makePanel(gui, UDim2.new(0.5, 0, 0, 30), UDim2.new(0.25, 0, 0, 68))
+local infoLabel = makeLabel(infoBar, "Choisis un batiment dans l'INVENTAIRE, puis ACHETER, et clique sur ta parcelle.", UDim2.new(1, -12, 1, 0), UDim2.new(0, 6, 0, 0))
+
+-- ============ GAUCHE : BOUTONS LATERAUX ============
+local leftDefs = {
+	{ "RECHERCHE", Color3.fromRGB(70, 140, 200) },
+	{ "ALLIANCE", Color3.fromRGB(90, 110, 200) },
+	{ "QUETES", Color3.fromRGB(180, 150, 60) },
+}
+local leftButtons = {}
+for index, def in ipairs(leftDefs) do
+	local button = makeButton(gui, def[1], UDim2.new(0, 130, 0, 40), UDim2.new(0, 8, 0, 88 + (index - 1) * 48), def[2])
+	button.TextSize = 16
+	leftButtons[def[1]] = button
+end
+
+-- ============ DROITE : PANNEAU STATS ============
+local statsPanel = makePanel(gui, UDim2.new(0, 200, 0, 170), UDim2.new(1, -208, 0, 8))
+makeLabel(statsPanel, "MA VILLE", UDim2.new(1, -10, 0, 20), UDim2.new(0, 5, 0, 2), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+})
+local statsOrder = { "Militaire", "Citoyens", "Recherche", "Batiments", "Bouclier" }
+local statsLabels = {}
+for index, statName in ipairs(statsOrder) do
+	statsLabels[statName] = makeLabel(statsPanel, statName .. " : -", UDim2.new(1, -16, 0, 26), UDim2.new(0, 8, 0, 26 + (index - 1) * 28), {
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextScaled = false,
+		TextSize = 14,
+		Font = Enum.Font.Gotham,
+	})
+end
+
+local function refreshMilitaryStat()
+	local power = 0
+	for unitName, def in pairs(Config.UnitStats) do
+		local stat = leaderstats:FindFirstChild(unitName)
+		if stat then
+			power = power + stat.Value * (def.Power or 0)
+		end
+	end
+	statsLabels["Militaire"].Text = "Militaire : " .. formatNumber(power) .. " pw"
+end
+for unitName in pairs(Config.UnitStats) do
+	local stat = leaderstats:WaitForChild(unitName)
+	stat.Changed:Connect(refreshMilitaryStat)
+end
+local researchStat = leaderstats:WaitForChild("Research")
+researchStat.Changed:Connect(function(value)
+	statsLabels["Recherche"].Text = "Recherche : " .. value
+end)
+statsLabels["Recherche"].Text = "Recherche : " .. researchStat.Value
+refreshMilitaryStat()
+
+-- ============ BAS : 3 GROS BOUTONS ============
+local inventoryButton = makeButton(gui, "INVENTAIRE", UDim2.new(0, 190, 0, 60), UDim2.new(0.5, -300, 1, -78), Color3.fromRGB(220, 130, 40))
+inventoryButton.TextSize = 20
+local militaryButton = makeButton(gui, "MILITAIRE", UDim2.new(0, 190, 0, 60), UDim2.new(0.5, -95, 1, -78), Color3.fromRGB(210, 80, 140))
+militaryButton.TextSize = 20
+local menuButton = makeButton(gui, "MENU", UDim2.new(0, 190, 0, 60), UDim2.new(0.5, 110, 1, -78), Color3.fromRGB(80, 90, 110))
+menuButton.TextSize = 20
+
+local buyButton = makeButton(gui, "ACHETER", UDim2.new(0, 150, 0, 52), UDim2.new(0.5, -380, 1, -80), Color3.fromRGB(40, 170, 70))
+local sellButton = makeButton(gui, "VENDRE", UDim2.new(0, 110, 0, 52), UDim2.new(0.5, -215, 1, -80), Color3.fromRGB(180, 60, 60))
+local cancelButton = makeButton(gui, "ANNULER", UDim2.new(0, 110, 0, 52), UDim2.new(0.5, 105, 1, -80), Color3.fromRGB(70, 70, 80))
+buyButton.TextSize = 20
+sellButton.TextSize = 18
+cancelButton.TextSize = 18
+
+-- ============ BANNIERE EVENT / METEO ============
+local eventBanner = makePanel(gui, UDim2.new(0.55, 0, 0, 58), UDim2.new(0.225, 0, 0, 106))
+eventBanner.BackgroundColor3 = Color3.fromRGB(160, 60, 20)
+eventBanner.Visible = false
+local eventTitle = makeLabel(eventBanner, "", UDim2.new(1, -12, 0.55, 0), UDim2.new(0, 6, 0, 2))
+eventTitle.TextColor3 = Color3.fromRGB(255, 230, 120)
+local eventDesc = makeLabel(eventBanner, "", UDim2.new(1, -12, 0.4, 0), UDim2.new(0, 6, 0.55, 0))
+eventDesc.TextScaled = false
+eventDesc.TextSize = 16
+eventDesc.Font = Enum.Font.Gotham
+
+EventUpdate.OnClientEvent:Connect(function(title, description)
+	eventBanner.Visible = true
+	eventTitle.Text = tostring(title)
+	eventDesc.Text = tostring(description)
+	task.delay(6, function()
+		if eventTitle.Text == tostring(title) then
+			eventBanner.Visible = false
+		end
+	end)
+end)
+
+local notifyLabel = makeLabel(gui, "", UDim2.new(0.6, 0, 0, 26), UDim2.new(0.2, 0, 0, 170), {
 	TextColor3 = Color3.fromRGB(255, 220, 120),
 })
 
+-- ============ POPUP BIENVENUE ============
+local welcomePanel = makePanel(gui, UDim2.new(0, 380, 0, 220), UDim2.new(0.5, -190, 0.5, -160))
+welcomePanel.BackgroundColor3 = Color3.fromRGB(30, 50, 90)
+welcomePanel.BackgroundTransparency = 0.05
+welcomePanel.ZIndex = 20
+welcomePanel.Visible = false
+local welcomeTitle = makeLabel(welcomePanel, "BIENVENUE DE NOUVEAU !", UDim2.new(1, -20, 0, 40), UDim2.new(0, 10, 0, 8))
+welcomeTitle.ZIndex = 21
+local welcomeDesc = makeLabel(welcomePanel, "Ton pays a continue de travailler\npendant ton absence.", UDim2.new(1, -20, 0, 44), UDim2.new(0, 10, 0, 54), {
+	TextScaled = false,
+	TextSize = 16,
+	Font = Enum.Font.Gotham,
+})
+welcomeDesc.ZIndex = 21
+local welcomeAmount = makeLabel(welcomePanel, "+0$", UDim2.new(1, -20, 0, 44), UDim2.new(0, 10, 0, 104), {
+	TextColor3 = Color3.fromRGB(120, 255, 140),
+})
+welcomeAmount.ZIndex = 21
+welcomeAmount.TextSize = 34
+local welcomeOk = makeButton(welcomePanel, "GENIAL !", UDim2.new(0, 160, 0, 44), UDim2.new(0.5, -80, 1, -56), Color3.fromRGB(40, 170, 70))
+welcomeOk.ZIndex = 21
+welcomeOk.TextSize = 22
+
+local function showWelcome(amountText)
+	welcomeAmount.Text = "+" .. amountText .. "$"
+	welcomePanel.Visible = true
+end
+welcomeOk.MouseButton1Click:Connect(function()
+	welcomePanel.Visible = false
+	playSound("rbxasset://sounds/victory.wav")
+end)
+
+-- ============ FENETRE INVENTAIRE (batiments) ============
+local inventoryWindow, inventoryClose = makeWindow("INVENTAIRE — BATIMENTS", 380, 320)
+local cardGrid = makeScroll(inventoryWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
+local gridLayout = Instance.new("UIGridLayout")
+gridLayout.CellSize = UDim2.new(0, 170, 0, 62)
+gridLayout.CellPadding = UDim2.new(0, 8, 0, 8)
+gridLayout.Parent = cardGrid
+
+local cardButtons = {}
+local cardColors = {
+	Road = Color3.fromRGB(70, 70, 70),
+	SmallHouse = Color3.fromRGB(160, 130, 80),
+	Apartment = Color3.fromRGB(140, 130, 110),
+	Cafe = Color3.fromRGB(200, 120, 60),
+	Supermarket = Color3.fromRGB(90, 130, 160),
+	Park = Color3.fromRGB(60, 150, 80),
+	Hospital = Color3.fromRGB(225, 230, 235),
+	Factory = Color3.fromRGB(90, 95, 110),
+	PowerPlant = Color3.fromRGB(190, 160, 40),
+	Lab = Color3.fromRGB(80, 150, 190),
+	Barracks = Color3.fromRGB(70, 100, 70),
+	TankFactory = Color3.fromRGB(60, 80, 60),
+	Heliport = Color3.fromRGB(80, 110, 140),
+	Airport = Color3.fromRGB(100, 120, 160),
+	DefenseTower = Color3.fromRGB(110, 90, 110),
+}
+
+local function refreshCardColors()
+	for name, button in pairs(cardButtons) do
+		if name == selectedName then
+			button.BackgroundColor3 = Color3.fromRGB(255, 220, 90)
+			button.TextColor3 = Color3.fromRGB(30, 30, 30)
+		else
+			button.BackgroundColor3 = cardColors[name] or Color3.fromRGB(100, 100, 100)
+			button.TextColor3 = Color3.new(1, 1, 1)
+		end
+	end
+end
+
+for _, name in ipairs(Config.BuildingOrder) do
+	local def = Config.Buildings[name]
+	local button = makeButton(cardGrid, name .. "\n" .. formatNumber(def.Price) .. "$\n" .. (def.Desc or ""), UDim2.new(0, 170, 0, 62), UDim2.new(0, 0, 0, 0), cardColors[name] or Color3.fromRGB(100, 100, 100))
+	button.TextSize = 13
+	button.TextScaled = false
+	button.TextWrapped = true
+	button.MouseButton1Click:Connect(function()
+		selectedName = name
+		buildMode = nil
+		infoLabel.Text = name .. " selectionne (" .. formatNumber(def.Price) .. "$) : clique sur le gros bouton ACHETER."
+		refreshCardColors()
+	end)
+	cardButtons[name] = button
+end
+
+-- ============ FENETRE MILITAIRE ============
+local militaryWindow, militaryClose = makeWindow("MILITAIRE", 380, 420)
+local militaryScroll = makeScroll(militaryWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
+local militaryLayout = Instance.new("UIListLayout")
+militaryLayout.Padding = UDim.new(0, 8)
+militaryLayout.Parent = militaryScroll
+
+local unitDisplay = { Soldier = "Soldat", Tank = "Tank", Heli = "Helicoptere", Jet = "Jet" }
+local unitOrder = { "Soldier", "Tank", "Heli", "Jet" }
+
+makeLabel(militaryScroll, "CLASSES (requis + achat rapide)", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(140, 190, 255),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+
+for _, unitName in ipairs(unitOrder) do
+	local def = Config.UnitStats[unitName]
+	local requirement = Config.UnitRequirements[unitName]
+	local reqText = requirement.Building
+	if requirement.Upgrade then
+		reqText = reqText .. " + rech. " .. requirement.Upgrade
+	end
+
+	local row = Instance.new("Frame")
+	row.Size = UDim2.new(1, -6, 0, 62)
+	row.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
+	row.BorderSizePixel = 0
+	local rowCorner = Instance.new("UICorner")
+	rowCorner.CornerRadius = UDim.new(0, 8)
+	rowCorner.Parent = row
+	row.Parent = militaryScroll
+
+	local info = makeLabel(row, unitDisplay[unitName] .. " — " .. formatNumber(def.Price) .. "$\nPuissance " .. def.Power .. " | " .. reqText, UDim2.new(1, -130, 1, -6), UDim2.new(0, 6, 0, 3), {
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextScaled = false,
+		TextSize = 12,
+		Font = Enum.Font.Gotham,
+	})
+	info.ZIndex = 11
+
+	local stat = leaderstats:WaitForChild(unitName)
+	local owned = makeLabel(row, "Possedes : " .. stat.Value .. "/" .. (Config.UnitCaps[unitName] or 100), UDim2.new(1, -130, 0, 14), UDim2.new(0, 6, 1, -16), {
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextScaled = false,
+		TextSize = 11,
+		TextColor3 = Color3.fromRGB(150, 220, 150),
+	})
+	owned.ZIndex = 11
+	stat.Changed:Connect(function(value)
+		owned.Text = "Possedes : " .. value .. "/" .. (Config.UnitCaps[unitName] or 100)
+	end)
+
+	local buyOne = makeButton(row, "x1", UDim2.new(0, 52, 0, 26), UDim2.new(1, -116, 0, 6), Color3.fromRGB(40, 170, 70))
+	buyOne.ZIndex = 11
+	buyOne.TextSize = 13
+	buyOne.MouseButton1Click:Connect(function()
+		ArmyRequest:FireServer(unitName, 1)
+	end)
+	local buyTen = makeButton(row, "x10", UDim2.new(0, 52, 0, 26), UDim2.new(1, -58, 0, 6), Color3.fromRGB(40, 140, 110))
+	buyTen.ZIndex = 11
+	buyTen.TextSize = 13
+	buyTen.MouseButton1Click:Connect(function()
+		ArmyRequest:FireServer(unitName, 10)
+	end)
+end
+
+makeLabel(militaryScroll, "RECRUTEMENT RAPIDE", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(140, 190, 255),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+
+local recruitButtons = {
+	{ "+10 soldats (500$)", "Soldier", 10 },
+	{ "+50 soldats (2500$)", "Soldier", 50 },
+	{ "+1 tank (400$)", "Tank", 1 },
+	{ "+5 tanks (2000$)", "Tank", 5 },
+	{ "+1 helico (1000$)", "Heli", 1 },
+	{ "+1 jet (2500$)", "Jet", 1 },
+}
+for _, item in ipairs(recruitButtons) do
+	local button = makeButton(militaryScroll, item[1], UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), Color3.fromRGB(70, 100, 150))
+	button.TextSize = 14
+	button.MouseButton1Click:Connect(function()
+		ArmyRequest:FireServer(item[2], item[3])
+	end)
+end
+
+makeLabel(militaryScroll, "ATTAQUER", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(255, 140, 140),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+
+if Config.BotCity and Config.BotCity.Enabled then
+	local botAttackButton = makeButton(militaryScroll, "Attaquer la Ville Neutre", UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), Color3.fromRGB(200, 120, 40))
+	botAttackButton.TextSize = 14
+	botAttackButton.MouseButton1Click:Connect(function()
+		AttackRequest:FireServer(Config.BotCity.Name or "NeutralCity")
+	end)
+end
+
+local playerList = makeScroll(militaryScroll, UDim2.new(0, 0, 0, 0), UDim2.new(1, -6, 0, 90))
+local playerListLayout = Instance.new("UIListLayout")
+playerListLayout.Padding = UDim.new(0, 6)
+playerListLayout.Parent = playerList
+
+local function refreshPlayerList()
+	for _, child in ipairs(playerList:GetChildren()) do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= player then
+			local row = makeButton(playerList, "Attaquer " .. other.Name, UDim2.new(1, -6, 0, 28), UDim2.new(0, 0, 0, 0), Color3.fromRGB(150, 60, 60))
+			row.TextSize = 14
+			row.MouseButton1Click:Connect(function()
+				AttackRequest:FireServer(other.Name)
+			end)
+		end
+	end
+end
+Players.PlayerAdded:Connect(refreshPlayerList)
+Players.PlayerRemoving:Connect(refreshPlayerList)
+refreshPlayerList()
+
+-- ============ FENETRE MENU (classement + code + admin) ============
+local menuWindow, menuClose = makeWindow("MENU", 320, 400)
+local menuScroll = makeScroll(menuWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
+local menuLayout = Instance.new("UIListLayout")
+menuLayout.Padding = UDim.new(0, 10)
+menuLayout.Parent = menuScroll
+
+makeLabel(menuScroll, "CLASSEMENT", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+local leaderboardLabel = makeLabel(menuScroll, "Chargement...", UDim2.new(1, -8, 0, 110), UDim2.new(0, 4, 0, 0), {
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+	Font = Enum.Font.Gotham,
+})
+LeaderboardUpdate.OnClientEvent:Connect(function(entries)
+	local lines = {}
+	for index, entry in ipairs(entries) do
+		table.insert(lines, "#" .. index .. " " .. entry.Name .. " - " .. formatNumber(entry.Money) .. "$ (" .. entry.Power .. " pw)")
+	end
+	if #lines == 0 then
+		lines = { "Aucun joueur..." }
+	end
+	leaderboardLabel.Text = table.concat(lines, "\n")
+end)
+
+makeLabel(menuScroll, "CODE BONUS", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
 local codeBox = Instance.new("TextBox")
-codeBox.Size = UDim2.new(1, -16, 0, 26)
-codeBox.Position = UDim2.new(0, 8, 0, 22)
+codeBox.Size = UDim2.new(1, -8, 0, 26)
 codeBox.BackgroundColor3 = Color3.fromRGB(45, 45, 60)
 codeBox.TextColor3 = Color3.new(1, 1, 1)
 codeBox.PlaceholderText = "Entre un code..."
@@ -2022,25 +2446,147 @@ codeBox.ClearTextOnFocus = false
 local codeCorner = Instance.new("UICorner")
 codeCorner.CornerRadius = UDim.new(0, 6)
 codeCorner.Parent = codeBox
-codeBox.Parent = codePanel
-
-local codeButton = makeButton(codePanel, "UTILISER", UDim2.new(1, -16, 0, 22), UDim2.new(0, 8, 0, 50), Color3.fromRGB(200, 150, 40))
+codeBox.Parent = menuScroll
+local codeButton = makeButton(menuScroll, "UTILISER", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(200, 150, 40))
 codeButton.TextSize = 14
 codeButton.MouseButton1Click:Connect(function()
 	CodeRequest:FireServer(codeBox.Text)
 end)
 
-local missionsPanel = makePanel(gui, UDim2.new(0, 190, 0, 170), UDim2.new(0, 8, 0, 278))
-makeLabel(missionsPanel, "MISSIONS", UDim2.new(1, -10, 0, 18), UDim2.new(0, 5, 0, 2), {
-	TextColor3 = Color3.fromRGB(170, 255, 200),
+local function clientIsAdmin()
+	if RunService:IsStudio() then
+		return true
+	end
+	if game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId then
+		return true
+	end
+	for _, name in ipairs(Config.AdminUsernames) do
+		if player.Name == name then
+			return true
+		end
+	end
+	return false
+end
+
+if clientIsAdmin() then
+	makeLabel(menuScroll, "PANNEAU ADMIN", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+		TextColor3 = Color3.fromRGB(255, 200, 90),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextScaled = false,
+		TextSize = 14,
+	})
+	local adminActions = {
+		{ "+10 000$ (moi)", "MoneyMe", 10000 },
+		{ "+10 000$ (tous)", "MoneyAll", 10000 },
+		{ "+100 soldats", "Soldiers", 100 },
+		{ "+10 tanks", "Tanks", 10 },
+		{ "+25 recherche", "Research", 25 },
+		{ "Declencher event", "TriggerEvent", 0 },
+	}
+	for _, item in ipairs(adminActions) do
+		local button = makeButton(menuScroll, item[1], UDim2.new(1, -8, 0, 30), UDim2.new(0, 0, 0, 0), Color3.fromRGB(140, 110, 40))
+		button.TextSize = 14
+		button.MouseButton1Click:Connect(function()
+			AdminRequest:FireServer(item[2], item[3])
+		end)
+	end
+end
+
+-- ============ FENETRE RECHERCHE ============
+local researchWindow, researchClose = makeWindow("RECHERCHE", 320, 300)
+local researchPointsLabel = makeLabel(researchWindow, "Points : 0", UDim2.new(1, -16, 0, 22), UDim2.new(0, 8, 0, 30), {
+	TextColor3 = Color3.fromRGB(120, 220, 160),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 15,
 })
+researchStat.Changed:Connect(function(value)
+	researchPointsLabel.Text = "Points : " .. value
+end)
+local researchScroll = makeScroll(researchWindow, UDim2.new(0, 8, 0, 58), UDim2.new(1, -16, 1, -66))
+local researchLayout = Instance.new("UIListLayout")
+researchLayout.Padding = UDim.new(0, 8)
+researchLayout.Parent = researchScroll
 
-local missionsFrame = Instance.new("Frame")
-missionsFrame.Size = UDim2.new(1, -12, 1, -24)
-missionsFrame.Position = UDim2.new(0, 6, 0, 22)
-missionsFrame.BackgroundTransparency = 1
-missionsFrame.Parent = missionsPanel
+local upgradeNames = { "IncomeBoost", "ArmyPower", "UnlockTanks", "UnlockHelis", "UnlockJets" }
+for _, upgradeName in ipairs(upgradeNames) do
+	local def = Config.Upgrades[upgradeName]
+	local button = makeButton(researchScroll, upgradeName .. " (" .. def.BaseCost .. " pts)", UDim2.new(1, -6, 0, 34), UDim2.new(0, 0, 0, 0), Color3.fromRGB(60, 120, 90))
+	button.TextSize = 14
+	button.MouseButton1Click:Connect(function()
+		ResearchRequest:FireServer(upgradeName)
+	end)
+end
 
+-- ============ FENETRE ALLIANCE ============
+local allianceWindow, allianceClose = makeWindow("ALLIANCES", 300, 300)
+local allianceListFrame = makeScroll(allianceWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
+local allianceLayout = Instance.new("UIListLayout")
+allianceLayout.Padding = UDim.new(0, 6)
+allianceLayout.Parent = allianceListFrame
+
+local alliesByName = {}
+local proposalFrom = nil
+
+local function refreshAlliancePanel()
+	for _, child in ipairs(allianceListFrame:GetChildren()) do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+	for _, other in ipairs(Players:GetPlayers()) do
+		if other ~= player then
+			local text, color, action
+			if alliesByName[other.Name] then
+				text = "Allie : " .. other.Name .. " (rompre)"
+				color = Color3.fromRGB(60, 130, 70)
+				action = "Break"
+			elseif proposalFrom == other.Name then
+				text = "Accepter alliance : " .. other.Name
+				color = Color3.fromRGB(190, 160, 40)
+				action = "Accept"
+			else
+				text = "Proposer alliance : " .. other.Name
+				color = Color3.fromRGB(70, 100, 150)
+				action = "Propose"
+			end
+			local row = makeButton(allianceListFrame, text, UDim2.new(1, -6, 0, 28), UDim2.new(0, 0, 0, 0), color)
+			row.TextSize = 13
+			row.MouseButton1Click:Connect(function()
+				AllianceRequest:FireServer(action, other.Name)
+			end)
+		end
+	end
+end
+
+AllianceUpdate.OnClientEvent:Connect(function(kind, allyNames, fromName)
+	if kind == "Proposal" then
+		proposalFrom = tostring(fromName)
+	elseif kind == "State" then
+		alliesByName = {}
+		for _, name in ipairs(allyNames or {}) do
+			alliesByName[name] = true
+		end
+		if alliesByName[proposalFrom] then
+			proposalFrom = nil
+		end
+	end
+	refreshAlliancePanel()
+end)
+
+Players.PlayerAdded:Connect(refreshAlliancePanel)
+Players.PlayerRemoving:Connect(function(leaving)
+	alliesByName[leaving.Name] = nil
+	if proposalFrom == leaving.Name then
+		proposalFrom = nil
+	end
+	refreshAlliancePanel()
+end)
+refreshAlliancePanel()
+
+-- ============ FENETRE QUETES (missions) ============
+local questsWindow, questsClose = makeWindow("QUETES", 320, 280)
+local missionsFrame = makeScroll(questsWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
 local missionRows = {}
 
 MissionUpdate.OnClientEvent:Connect(function(payload)
@@ -2090,126 +2636,73 @@ MissionUpdate.OnClientEvent:Connect(function(payload)
 	end
 end)
 
-local unitOrder = { "Soldier", "Tank", "Heli", "Jet" }
-local unitDisplay = { Soldier = "Soldat", Tank = "Tank", Heli = "Helicoptere", Jet = "Jet" }
+-- ============ FENETRE PAYS ============
+local paysWindow, paysClose = makeWindow("PAYS DU MONDE", 340, 300)
+local paysList = makeScroll(paysWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
+local paysLayout = Instance.new("UIListLayout")
+paysLayout.Padding = UDim.new(0, 6)
+paysLayout.Parent = paysList
 
-local navBar = makePanel(gui, UDim2.new(0, 190, 0, 44), UDim2.new(0, 8, 0, 456))
-local navButtons = {}
-local navDefs = {
-	{ "UNITES", UDim2.new(0, 6, 0, 6), Color3.fromRGB(70, 100, 150) },
-	{ "VOYAGE", UDim2.new(0, 66, 0, 6), Color3.fromRGB(130, 70, 170) },
-	{ "PAYS", UDim2.new(0, 126, 0, 6), Color3.fromRGB(200, 120, 40) },
-}
-
-local openWindow = nil
-local function makeWindow(title, width, height)
-	local win = makePanel(gui, UDim2.new(0, width, 0, height), UDim2.new(0.5, -width / 2, 0.5, -height / 2))
-	win.ZIndex = 10
-	win.Visible = false
-	local titleText = makeLabel(win, title, UDim2.new(1, -80, 0, 26), UDim2.new(0, 10, 0, 4), {
-		TextColor3 = Color3.fromRGB(255, 220, 120),
-	})
-	titleText.ZIndex = 11
-	local closeButton = makeButton(win, "X", UDim2.new(0, 28, 0, 24), UDim2.new(1, -34, 0, 4), Color3.fromRGB(180, 60, 60))
-	closeButton.ZIndex = 11
-	closeButton.TextSize = 14
-	return win, closeButton
-end
-
-local function toggleWindow(win)
-	if openWindow and openWindow ~= win then
-		openWindow.Visible = false
+local lastWorld = {}
+local function refreshPaysList()
+	for _, child in ipairs(paysList:GetChildren()) do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
 	end
-	win.Visible = not win.Visible
-	if win.Visible then
-		openWindow = win
-		playSound("rbxasset://sounds/electronicpingshort.wav")
-	else
-		openWindow = nil
+	for _, country in ipairs(lastWorld) do
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -6, 0, 40)
+		row.BackgroundColor3 = country.Bot and Color3.fromRGB(70, 55, 40) or Color3.fromRGB(35, 35, 50)
+		row.BorderSizePixel = 0
+		local rowCorner = Instance.new("UICorner")
+		rowCorner.CornerRadius = UDim.new(0, 8)
+		rowCorner.Parent = row
+		row.Parent = paysList
+
+		local isMe = country.Name == player.Name
+		local tag = country.Bot and " [BOT]" or ""
+		local info = makeLabel(row, country.Name .. tag .. "\n" .. formatNumber(country.Money) .. "$ | " .. formatNumber(country.Power) .. " pw | " .. country.Buildings .. " bat.", UDim2.new(1, -90, 1, -6), UDim2.new(0, 6, 0, 3), {
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextScaled = false,
+			TextSize = 11,
+			Font = Enum.Font.Gotham,
+		})
+		info.ZIndex = 11
+
+		local goButton = makeButton(row, isMe and "TOI" or "Aller", UDim2.new(0, 70, 0, 26), UDim2.new(1, -76, 0, 7), isMe and Color3.fromRGB(80, 80, 90) or Color3.fromRGB(130, 70, 170))
+		goButton.ZIndex = 11
+		goButton.TextSize = 12
+		if not isMe then
+			goButton.MouseButton1Click:Connect(function()
+				TravelRequest:FireServer(country.Name)
+			end)
+		end
 	end
 end
 
-for _, def in ipairs(navDefs) do
-	local button = makeButton(navBar, def[1], UDim2.new(0, 56, 0, 32), def[2], def[3])
-	button.TextSize = 13
-	navButtons[def[1]] = button
-end
-
-local unitsWindow, unitsClose = makeWindow("CLASSES D'UNITES", 360, 330)
-local unitsList = Instance.new("ScrollingFrame")
-unitsList.Size = UDim2.new(1, -16, 1, -38)
-unitsList.Position = UDim2.new(0, 8, 0, 32)
-unitsList.BackgroundTransparency = 1
-unitsList.BorderSizePixel = 0
-unitsList.CanvasSize = UDim2.new(0, 0, 0, 0)
-unitsList.AutomaticCanvasSize = Enum.AutomaticSize.Y
-unitsList.ScrollBarThickness = 4
-unitsList.Parent = unitsWindow
-local unitsLayout = Instance.new("UIListLayout")
-unitsLayout.Padding = UDim.new(0, 8)
-unitsLayout.Parent = unitsList
-
-for _, unitName in ipairs(unitOrder) do
-	local def = Config.UnitStats[unitName]
-	local requirement = Config.UnitRequirements[unitName]
-	local reqText = "Requis : " .. requirement.Building
-	if requirement.Upgrade then
-		reqText = reqText .. " + recherche " .. requirement.Upgrade
+WorldUpdate.OnClientEvent:Connect(function(world)
+	lastWorld = world or {}
+	for _, country in ipairs(lastWorld) do
+		if country.Name == player.Name then
+			statsLabels["Batiments"].Text = "Batiments : " .. country.Buildings
+			if country.Shield then
+				statsLabels["Bouclier"].Text = "Bouclier : ACTIF"
+				statsLabels["Bouclier"].TextColor3 = Color3.fromRGB(120, 255, 140)
+			else
+				statsLabels["Bouclier"].Text = "Bouclier : OFF"
+				statsLabels["Bouclier"].TextColor3 = Color3.fromRGB(230, 150, 150)
+			end
+		end
 	end
+	if paysWindow.Visible then
+		refreshPaysList()
+	end
+end)
 
-	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, -6, 0, 62)
-	row.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
-	row.BorderSizePixel = 0
-	local rowCorner = Instance.new("UICorner")
-	rowCorner.CornerRadius = UDim.new(0, 8)
-	rowCorner.Parent = row
-	row.Parent = unitsList
-
-	local info = makeLabel(row, unitDisplay[unitName] .. " — " .. def.Price .. "$\nPuissance " .. def.Power .. " | " .. reqText .. " | Max " .. (Config.UnitCaps[unitName] or 100), UDim2.new(1, -130, 1, -6), UDim2.new(0, 6, 0, 3), {
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextScaled = false,
-		TextSize = 12,
-		Font = Enum.Font.Gotham,
-	})
-	info.ZIndex = 11
-
-	local stat = leaderstats:WaitForChild(unitName)
-	local owned = makeLabel(row, "Possedes : " .. stat.Value, UDim2.new(1, -130, 0, 14), UDim2.new(0, 6, 1, -16), {
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextScaled = false,
-		TextSize = 11,
-		TextColor3 = Color3.fromRGB(150, 220, 150),
-	})
-	owned.ZIndex = 11
-	stat.Changed:Connect(function(value)
-		owned.Text = "Possedes : " .. value
-	end)
-
-	local buyOne = makeButton(row, "x1", UDim2.new(0, 52, 0, 26), UDim2.new(1, -116, 0, 6), Color3.fromRGB(40, 170, 70))
-	buyOne.ZIndex = 11
-	buyOne.TextSize = 13
-	buyOne.MouseButton1Click:Connect(function()
-		ArmyRequest:FireServer(unitName, 1)
-	end)
-	local buyTen = makeButton(row, "x10", UDim2.new(0, 52, 0, 26), UDim2.new(1, -58, 0, 6), Color3.fromRGB(40, 140, 110))
-	buyTen.ZIndex = 11
-	buyTen.TextSize = 13
-	buyTen.MouseButton1Click:Connect(function()
-		ArmyRequest:FireServer(unitName, 10)
-	end)
-end
-
+-- ============ FENETRE VOYAGE ============
 local travelWindow, travelClose = makeWindow("VOYAGE", 300, 300)
-local travelList = Instance.new("ScrollingFrame")
-travelList.Size = UDim2.new(1, -16, 1, -38)
-travelList.Position = UDim2.new(0, 8, 0, 32)
-travelList.BackgroundTransparency = 1
-travelList.BorderSizePixel = 0
-travelList.CanvasSize = UDim2.new(0, 0, 0, 0)
-travelList.AutomaticCanvasSize = Enum.AutomaticSize.Y
-travelList.ScrollBarThickness = 4
-travelList.Parent = travelWindow
+local travelList = makeScroll(travelWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
 local travelLayout = Instance.new("UIListLayout")
 travelLayout.Padding = UDim.new(0, 6)
 travelLayout.Parent = travelList
@@ -2243,231 +2736,75 @@ local function refreshTravelList()
 	end
 end
 
-local paysWindow, paysClose = makeWindow("PAYS DU MONDE", 340, 300)
-local paysList = Instance.new("ScrollingFrame")
-paysList.Size = UDim2.new(1, -16, 1, -38)
-paysList.Position = UDim2.new(0, 8, 0, 32)
-paysList.BackgroundTransparency = 1
-paysList.BorderSizePixel = 0
-paysList.CanvasSize = UDim2.new(0, 0, 0, 0)
-paysList.AutomaticCanvasSize = Enum.AutomaticSize.Y
-paysList.ScrollBarThickness = 4
-paysList.Parent = paysWindow
-local paysLayout = Instance.new("UIListLayout")
-paysLayout.Padding = UDim.new(0, 6)
-paysLayout.Parent = paysList
-
-local lastWorld = {}
-local function refreshPaysList()
-	for _, child in ipairs(paysList:GetChildren()) do
-		if child:IsA("Frame") then
-			child:Destroy()
-		end
-	end
-	for _, country in ipairs(lastWorld) do
-		local row = Instance.new("Frame")
-		row.Size = UDim2.new(1, -6, 0, 40)
-		row.BackgroundColor3 = country.Bot and Color3.fromRGB(70, 55, 40) or Color3.fromRGB(35, 35, 50)
-		row.BorderSizePixel = 0
-		local rowCorner = Instance.new("UICorner")
-		rowCorner.CornerRadius = UDim.new(0, 8)
-		rowCorner.Parent = row
-		row.Parent = paysList
-
-		local isMe = country.Name == player.Name
-		local tag = country.Bot and " [BOT]" or ""
-		local info = makeLabel(row, country.Name .. tag .. "\n" .. country.Money .. "$ | " .. country.Power .. " pw | " .. country.Buildings .. " bat. | " .. country.Population .. " hab.", UDim2.new(1, -90, 1, -6), UDim2.new(0, 6, 0, 3), {
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextScaled = false,
-			TextSize = 11,
-			Font = Enum.Font.Gotham,
-		})
-		info.ZIndex = 11
-
-		local goButton = makeButton(row, isMe and "TOI" or "Aller", UDim2.new(0, 70, 0, 26), UDim2.new(1, -76, 0, 7), isMe and Color3.fromRGB(80, 80, 90) or Color3.fromRGB(130, 70, 170))
-		goButton.ZIndex = 11
-		goButton.TextSize = 12
-		if not isMe then
-			goButton.MouseButton1Click:Connect(function()
-				TravelRequest:FireServer(country.Name)
-			end)
-		end
-	end
-end
-
-WorldUpdate.OnClientEvent:Connect(function(world)
-	lastWorld = world or {}
-	if paysWindow.Visible then
-		refreshPaysList()
-	end
+-- ============ BRANCHEMENT DES BOUTONS ============
+topBuyButton.MouseButton1Click:Connect(function()
+	toggleWindow(inventoryWindow)
 end)
-
-navButtons["UNITES"].MouseButton1Click:Connect(function()
-	toggleWindow(unitsWindow)
+inventoryButton.MouseButton1Click:Connect(function()
+	toggleWindow(inventoryWindow)
 end)
-navButtons["VOYAGE"].MouseButton1Click:Connect(function()
-	refreshTravelList()
-	toggleWindow(travelWindow)
-end)
-navButtons["PAYS"].MouseButton1Click:Connect(function()
+topPaysButton.MouseButton1Click:Connect(function()
 	refreshPaysList()
 	toggleWindow(paysWindow)
 end)
-unitsClose.MouseButton1Click:Connect(function()
-	unitsWindow.Visible = false
+topTravelButton.MouseButton1Click:Connect(function()
+	refreshTravelList()
+	toggleWindow(travelWindow)
+end)
+militaryButton.MouseButton1Click:Connect(function()
+	refreshPlayerList()
+	toggleWindow(militaryWindow)
+end)
+menuButton.MouseButton1Click:Connect(function()
+	toggleWindow(menuWindow)
+end)
+leftButtons["RECHERCHE"].MouseButton1Click:Connect(function()
+	toggleWindow(researchWindow)
+end)
+leftButtons["ALLIANCE"].MouseButton1Click:Connect(function()
+	refreshAlliancePanel()
+	toggleWindow(allianceWindow)
+end)
+leftButtons["QUETES"].MouseButton1Click:Connect(function()
+	toggleWindow(questsWindow)
+end)
+
+inventoryClose.MouseButton1Click:Connect(function()
+	inventoryWindow.Visible = false
 	openWindow = nil
 end)
-travelClose.MouseButton1Click:Connect(function()
-	travelWindow.Visible = false
+militaryClose.MouseButton1Click:Connect(function()
+	militaryWindow.Visible = false
+	openWindow = nil
+end)
+menuClose.MouseButton1Click:Connect(function()
+	menuWindow.Visible = false
+	openWindow = nil
+end)
+researchClose.MouseButton1Click:Connect(function()
+	researchWindow.Visible = false
+	openWindow = nil
+end)
+allianceClose.MouseButton1Click:Connect(function()
+	allianceWindow.Visible = false
+	openWindow = nil
+end)
+questsClose.MouseButton1Click:Connect(function()
+	questsWindow.Visible = false
 	openWindow = nil
 end)
 paysClose.MouseButton1Click:Connect(function()
 	paysWindow.Visible = false
 	openWindow = nil
 end)
-
-local infoBar = makePanel(gui, UDim2.new(0.42, 0, 0, 32), UDim2.new(0.29, 0, 0, 8))
-local infoLabel = makeLabel(infoBar, "Choisis un batiment, puis ACHETER, et clique sur ta parcelle.", UDim2.new(1, -12, 1, 0), UDim2.new(0, 6, 0, 0))
-
-local eventBanner = makePanel(gui, UDim2.new(0.55, 0, 0, 58), UDim2.new(0.225, 0, 0, 48))
-eventBanner.BackgroundColor3 = Color3.fromRGB(160, 60, 20)
-eventBanner.Visible = false
-local eventTitle = makeLabel(eventBanner, "", UDim2.new(1, -12, 0.55, 0), UDim2.new(0, 6, 0, 2))
-eventTitle.TextColor3 = Color3.fromRGB(255, 230, 120)
-local eventDesc = makeLabel(eventBanner, "", UDim2.new(1, -12, 0.4, 0), UDim2.new(0, 6, 0.55, 0))
-eventDesc.TextScaled = false
-eventDesc.TextSize = 16
-eventDesc.Font = Enum.Font.Gotham
-
-EventUpdate.OnClientEvent:Connect(function(title, description)
-	eventBanner.Visible = true
-	eventTitle.Text = tostring(title)
-	eventDesc.Text = tostring(description)
-	task.delay(6, function()
-		if eventTitle.Text == tostring(title) then
-			eventBanner.Visible = false
-		end
-	end)
+travelClose.MouseButton1Click:Connect(function()
+	travelWindow.Visible = false
+	openWindow = nil
 end)
-
-local notifyLabel = makeLabel(gui, "", UDim2.new(0.6, 0, 0, 26), UDim2.new(0.2, 0, 0, 112), {
-	TextColor3 = Color3.fromRGB(255, 220, 120),
-})
-
-Notify.OnClientEvent:Connect(function(message)
-	local text = tostring(message)
-	notifyLabel.Text = text
-	if text:find("VICTOIRE") then
-		playSound("rbxasset://sounds/victory.wav")
-	elseif text:find("DEFAITE") then
-		playSound("rbxasset://sounds/uuhhh.mp3")
-	else
-		playSound("rbxasset://sounds/button.wav")
-	end
-	task.delay(3, function()
-		if notifyLabel.Text == tostring(message) then
-			notifyLabel.Text = ""
-		end
-	end)
-end)
-
-local leaderboardPanel = makePanel(gui, UDim2.new(0, 200, 0, 158), UDim2.new(1, -208, 0, 8))
-makeLabel(leaderboardPanel, "CLASSEMENT", UDim2.new(1, -10, 0, 20), UDim2.new(0, 5, 0, 2), {
-	TextColor3 = Color3.fromRGB(255, 220, 120),
-})
-local leaderboardLabel = makeLabel(leaderboardPanel, "Chargement...", UDim2.new(1, -12, 1, -26), UDim2.new(0, 6, 0, 24), {
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextScaled = false,
-	TextSize = 14,
-	Font = Enum.Font.Gotham,
-})
-
-LeaderboardUpdate.OnClientEvent:Connect(function(entries)
-	local lines = {}
-	for index, entry in ipairs(entries) do
-		table.insert(lines, "#" .. index .. " " .. entry.Name .. " - " .. entry.Money .. "$ (" .. entry.Power .. " pw)")
-	end
-	if #lines == 0 then
-		lines = { "Aucun joueur..." }
-	end
-	leaderboardLabel.Text = table.concat(lines, "\n")
-end)
-
-local cardBar = Instance.new("ScrollingFrame")
-cardBar.Size = UDim2.new(0, 660, 0, 78)
-cardBar.Position = UDim2.new(0.5, -330, 1, -166)
-cardBar.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
-cardBar.BackgroundTransparency = 0.35
-cardBar.BorderSizePixel = 0
-cardBar.ScrollBarThickness = 6
-cardBar.ScrollingDirection = Enum.ScrollingDirection.X
-cardBar.AutomaticCanvasSize = Enum.AutomaticSize.X
-cardBar.CanvasSize = UDim2.new(0, 0, 0, 0)
-local barCorner = Instance.new("UICorner")
-barCorner.CornerRadius = UDim.new(0, 10)
-barCorner.Parent = cardBar
-cardBar.Parent = gui
-
-local cardLayout = Instance.new("UIListLayout")
-cardLayout.FillDirection = Enum.FillDirection.Horizontal
-cardLayout.Padding = UDim.new(0, 8)
-cardLayout.VerticalAlignment = Enum.VerticalAlignment.Center
-cardLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
-cardLayout.Parent = cardBar
-
-local cardButtons = {}
-local cardColors = {
-	Road = Color3.fromRGB(70, 70, 70),
-	SmallHouse = Color3.fromRGB(160, 130, 80),
-	Apartment = Color3.fromRGB(140, 130, 110),
-	Cafe = Color3.fromRGB(200, 120, 60),
-	Supermarket = Color3.fromRGB(90, 130, 160),
-	Park = Color3.fromRGB(60, 150, 80),
-	Hospital = Color3.fromRGB(225, 230, 235),
-	Factory = Color3.fromRGB(90, 95, 110),
-	PowerPlant = Color3.fromRGB(190, 160, 40),
-	Lab = Color3.fromRGB(80, 150, 190),
-	Barracks = Color3.fromRGB(70, 100, 70),
-	TankFactory = Color3.fromRGB(60, 80, 60),
-	Heliport = Color3.fromRGB(80, 110, 140),
-	Airport = Color3.fromRGB(100, 120, 160),
-	DefenseTower = Color3.fromRGB(110, 90, 110),
-}
-
-local function refreshCardColors()
-	for name, button in pairs(cardButtons) do
-		if name == selectedName then
-			button.BackgroundColor3 = Color3.fromRGB(255, 220, 90)
-			button.TextColor3 = Color3.fromRGB(30, 30, 30)
-		else
-			button.BackgroundColor3 = cardColors[name] or Color3.fromRGB(100, 100, 100)
-			button.TextColor3 = Color3.new(1, 1, 1)
-		end
-	end
-end
-
-for _, name in ipairs(Config.BuildingOrder) do
-	local def = Config.Buildings[name]
-	local button = makeButton(cardBar, name .. "\n" .. def.Price .. "$\n" .. (def.Desc or ""), UDim2.new(0, 118, 0, 66), UDim2.new(0, 0, 0, 0), cardColors[name] or Color3.fromRGB(100, 100, 100))
-	button.TextSize = 13
-	button.TextScaled = false
-	button.TextWrapped = true
-	button.MouseButton1Click:Connect(function()
-		selectedName = name
-		buildMode = nil
-		infoLabel.Text = name .. " selectionne (" .. def.Price .. "$) : clique sur le gros bouton ACHETER."
-		refreshCardColors()
-	end)
-	cardButtons[name] = button
-end
-
-local buyButton = makeButton(gui, "ACHETER", UDim2.new(0, 220, 0, 64), UDim2.new(0.5, -290, 1, -88), Color3.fromRGB(40, 170, 70))
-local sellButton = makeButton(gui, "VENDRE", UDim2.new(0, 130, 0, 64), UDim2.new(0.5, -60, 1, -88), Color3.fromRGB(180, 60, 60))
-local cancelButton = makeButton(gui, "ANNULER", UDim2.new(0, 130, 0, 64), UDim2.new(0.5, 80, 1, -88), Color3.fromRGB(70, 70, 80))
 
 buyButton.MouseButton1Click:Connect(function()
 	if not selectedName then
-		infoLabel.Text = "Choisis d'abord un batiment dans la barre du haut !"
+		infoLabel.Text = "Choisis d'abord un batiment dans l'INVENTAIRE !"
 		return
 	end
 	if buildMode == selectedName then
@@ -2496,212 +2833,31 @@ cancelButton.MouseButton1Click:Connect(function()
 	buildMode = nil
 	selectedName = nil
 	refreshCardColors()
-	infoLabel.Text = "Choisis un batiment, puis ACHETER, et clique sur ta parcelle."
+	infoLabel.Text = "Choisis un batiment dans l'INVENTAIRE, puis ACHETER, et clique sur ta parcelle."
 end)
 
-local sidePanel = makePanel(gui, UDim2.new(0, 200, 0, 680), UDim2.new(1, -210, 0.5, -340))
-
-makeLabel(sidePanel, "RECRUTEMENT", UDim2.new(1, -10, 0, 22), UDim2.new(0, 5, 0, 4), {
-	TextColor3 = Color3.fromRGB(140, 190, 255),
-})
-
-local recruitButtons = {
-	{ "+10 soldats (500$)", "Soldier", 10, UDim2.new(0, 8, 0, 30) },
-	{ "+50 soldats (2500$)", "Soldier", 50, UDim2.new(0, 8, 0, 66) },
-	{ "+1 tank (400$)", "Tank", 1, UDim2.new(0, 8, 0, 102) },
-	{ "+5 tanks (2000$)", "Tank", 5, UDim2.new(0, 8, 0, 138) },
-	{ "+1 helico (1000$)", "Heli", 1, UDim2.new(0, 8, 0, 174) },
-	{ "+1 jet (2500$)", "Jet", 1, UDim2.new(0, 8, 0, 210) },
-}
-for _, item in ipairs(recruitButtons) do
-	local button = makeButton(sidePanel, item[1], UDim2.new(1, -16, 0, 32), item[4], Color3.fromRGB(70, 100, 150))
-	button.TextScaled = false
-	button.TextSize = 14
-	button.MouseButton1Click:Connect(function()
-		ArmyRequest:FireServer(item[2], item[3])
+Notify.OnClientEvent:Connect(function(message)
+	local text = tostring(message)
+	if text:sub(1, 10) == "BIENVENUE|" then
+		showWelcome(text:sub(11))
+		return
+	end
+	notifyLabel.Text = text
+	if text:find("VICTOIRE") then
+		playSound("rbxasset://sounds/victory.wav")
+	elseif text:find("DEFAITE") then
+		playSound("rbxasset://sounds/uuhhh.mp3")
+	else
+		playSound("rbxasset://sounds/button.wav")
+	end
+	task.delay(3, function()
+		if notifyLabel.Text == tostring(message) then
+			notifyLabel.Text = ""
+		end
 	end)
-end
-
-makeLabel(sidePanel, "RECHERCHE", UDim2.new(1, -10, 0, 22), UDim2.new(0, 5, 0, 248), {
-	TextColor3 = Color3.fromRGB(120, 220, 160),
-})
-
-local upgradeNames = { "IncomeBoost", "ArmyPower", "UnlockTanks", "UnlockHelis", "UnlockJets" }
-for index, upgradeName in ipairs(upgradeNames) do
-	local def = Config.Upgrades[upgradeName]
-	local button = makeButton(sidePanel, upgradeName .. " (" .. def.BaseCost .. " pts)", UDim2.new(1, -16, 0, 32), UDim2.new(0, 8, 0, 274 + (index - 1) * 36), Color3.fromRGB(60, 120, 90))
-	button.TextScaled = false
-	button.TextSize = 13
-	button.MouseButton1Click:Connect(function()
-		ResearchRequest:FireServer(upgradeName)
-	end)
-end
-
-makeLabel(sidePanel, "ATTAQUER", UDim2.new(1, -10, 0, 22), UDim2.new(0, 5, 0, 460), {
-	TextColor3 = Color3.fromRGB(255, 140, 140),
-})
-
-local botAttackButton = makeButton(sidePanel, "Attaquer la Ville Neutre", UDim2.new(1, -16, 0, 32), UDim2.new(0, 8, 0, 482), Color3.fromRGB(200, 120, 40))
-botAttackButton.TextScaled = false
-botAttackButton.TextSize = 14
-botAttackButton.MouseButton1Click:Connect(function()
-	AttackRequest:FireServer("NeutralCity")
 end)
 
-local playerList = Instance.new("ScrollingFrame")
-playerList.Size = UDim2.new(1, -16, 0, 150)
-playerList.Position = UDim2.new(0, 8, 0, 518)
-playerList.BackgroundTransparency = 1
-playerList.BorderSizePixel = 0
-playerList.CanvasSize = UDim2.new(0, 0, 0, 0)
-playerList.AutomaticCanvasSize = Enum.AutomaticSize.Y
-playerList.ScrollBarThickness = 4
-playerList.Parent = sidePanel
-
-local listLayout = Instance.new("UIListLayout")
-listLayout.Padding = UDim.new(0, 6)
-listLayout.Parent = playerList
-
-local function refreshPlayerList()
-	for _, child in ipairs(playerList:GetChildren()) do
-		if child:IsA("TextButton") then
-			child:Destroy()
-		end
-	end
-	for _, other in ipairs(Players:GetPlayers()) do
-		if other ~= player then
-			local row = makeButton(playerList, "Attaquer " .. other.Name, UDim2.new(1, -6, 0, 28), UDim2.new(0, 0, 0, 0), Color3.fromRGB(150, 60, 60))
-			row.TextScaled = false
-			row.TextSize = 14
-			row.MouseButton1Click:Connect(function()
-				AttackRequest:FireServer(other.Name)
-			end)
-		end
-	end
-end
-
-Players.PlayerAdded:Connect(refreshPlayerList)
-Players.PlayerRemoving:Connect(refreshPlayerList)
-refreshPlayerList()
-
-local alliancePanel = makePanel(gui, UDim2.new(0, 190, 0, 250), UDim2.new(1, -400, 0.5, -330))
-makeLabel(alliancePanel, "ALLIANCES", UDim2.new(1, -10, 0, 22), UDim2.new(0, 5, 0, 4), {
-	TextColor3 = Color3.fromRGB(170, 220, 255),
-})
-
-local allianceListFrame = Instance.new("ScrollingFrame")
-allianceListFrame.Size = UDim2.new(1, -16, 1, -32)
-allianceListFrame.Position = UDim2.new(0, 8, 0, 28)
-allianceListFrame.BackgroundTransparency = 1
-allianceListFrame.BorderSizePixel = 0
-allianceListFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
-allianceListFrame.AutomaticCanvasSize = Enum.AutomaticSize.Y
-allianceListFrame.ScrollBarThickness = 4
-allianceListFrame.Parent = alliancePanel
-
-local allianceLayout = Instance.new("UIListLayout")
-allianceLayout.Padding = UDim.new(0, 6)
-allianceLayout.Parent = allianceListFrame
-
-local alliesByName = {}
-local proposalFrom = nil
-
-local function refreshAlliancePanel()
-	for _, child in ipairs(allianceListFrame:GetChildren()) do
-		if child:IsA("TextButton") then
-			child:Destroy()
-		end
-	end
-	for _, other in ipairs(Players:GetPlayers()) do
-		if other ~= player then
-			local text, color, action
-			if alliesByName[other.Name] then
-				text = "Allie : " .. other.Name .. " (rompre)"
-				color = Color3.fromRGB(60, 130, 70)
-				action = "Break"
-			elseif proposalFrom == other.Name then
-				text = "Accepter alliance : " .. other.Name
-				color = Color3.fromRGB(190, 160, 40)
-				action = "Accept"
-			else
-				text = "Proposer alliance : " .. other.Name
-				color = Color3.fromRGB(70, 100, 150)
-				action = "Propose"
-			end
-			local row = makeButton(allianceListFrame, text, UDim2.new(1, -6, 0, 28), UDim2.new(0, 0, 0, 0), color)
-			row.TextScaled = false
-			row.TextSize = 13
-			row.MouseButton1Click:Connect(function()
-				AllianceRequest:FireServer(action, other.Name)
-			end)
-		end
-	end
-end
-
-AllianceUpdate.OnClientEvent:Connect(function(kind, allyNames, fromName)
-	if kind == "Proposal" then
-		proposalFrom = tostring(fromName)
-	elseif kind == "State" then
-		alliesByName = {}
-		for _, name in ipairs(allyNames or {}) do
-			alliesByName[name] = true
-		end
-		if alliesByName[proposalFrom] then
-			proposalFrom = nil
-		end
-	end
-	refreshAlliancePanel()
-end)
-
-Players.PlayerAdded:Connect(refreshAlliancePanel)
-Players.PlayerRemoving:Connect(function(leaving)
-	alliesByName[leaving.Name] = nil
-	if proposalFrom == leaving.Name then
-		proposalFrom = nil
-	end
-	refreshAlliancePanel()
-end)
-refreshAlliancePanel()
-
-local function clientIsAdmin()
-	if RunService:IsStudio() then
-		return true
-	end
-	if game.CreatorType == Enum.CreatorType.User and player.UserId == game.CreatorId then
-		return true
-	end
-	for _, name in ipairs(Config.AdminUsernames) do
-		if player.Name == name then
-			return true
-		end
-	end
-	return false
-end
-
-if clientIsAdmin() then
-	local adminPanel = makePanel(gui, UDim2.new(0, 170, 0, 250), UDim2.new(1, -180, 0.5, -330))
-	makeLabel(adminPanel, "PANNEAU ADMIN", UDim2.new(1, -10, 0, 22), UDim2.new(0, 5, 0, 4), {
-		TextColor3 = Color3.fromRGB(255, 200, 90),
-	})
-
-	local adminActions = {
-		{ "+10 000$ (moi)", "MoneyMe", 10000, UDim2.new(0, 8, 0, 30) },
-		{ "+10 000$ (tous)", "MoneyAll", 10000, UDim2.new(0, 8, 0, 66) },
-		{ "+100 soldats", "Soldiers", 100, UDim2.new(0, 8, 0, 102) },
-		{ "+10 tanks", "Tanks", 10, UDim2.new(0, 8, 0, 138) },
-		{ "+25 recherche", "Research", 25, UDim2.new(0, 8, 0, 174) },
-		{ "Declencher event", "TriggerEvent", 0, UDim2.new(0, 8, 0, 210) },
-	}
-	for _, item in ipairs(adminActions) do
-		local button = makeButton(adminPanel, item[1], UDim2.new(1, -16, 0, 32), item[4], Color3.fromRGB(140, 110, 40))
-		button.TextScaled = false
-		button.TextSize = 14
-		button.MouseButton1Click:Connect(function()
-			AdminRequest:FireServer(item[2], item[3])
-		end)
-	end
-end
-
+-- ============ PLACEMENT SUR LA GRILLE ============
 UserInputService.InputBegan:Connect(function(input, processed)
 	if input.KeyCode == Enum.KeyCode.Escape and not processed then
 		if openWindow then
@@ -2711,7 +2867,7 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		buildMode = nil
 		selectedName = nil
 		refreshCardColors()
-		infoLabel.Text = "Choisis un batiment, puis ACHETER, et clique sur ta parcelle."
+		infoLabel.Text = "Choisis un batiment dans l'INVENTAIRE, puis ACHETER, et clique sur ta parcelle."
 		return
 	end
 

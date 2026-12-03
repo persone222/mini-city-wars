@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v4
+# Mini City Wars (Roblox) — v5
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -9,6 +9,15 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 2. Ouvre **Roblox Studio**
 3. Menu **File > Open from File...** et selectionne `MiniCityWars.rbxlx`
 4. **F5** pour tester en solo, ou **File > Publish to Roblox** pour jouer a plusieurs
+
+## Nouveautes v5
+
+- **Ville Neutre (bot solo)** : une ville ennemie geree par le serveur apparaît a cote des parcelles.
+  - Elle **grandit toute seule** (nouveau batiment toutes les 15s)
+  - Elle **raid les joueurs** toutes les 90s (protegez-vous avec des Tours de Defense !)
+  - Bouton orange **"Attaquer la Ville Neutre"** : pillable pour gagner de l'argent (200$ + 60$ par batiment)
+  - Sa puissance augmente avec sa taille : attaquez-la tot ou entrainez-vous !
+- Reglages du bot dans `BuildingConfig` > `Config.BotCity` (Enabled, GrowInterval, RaidInterval)
 
 ## Nouveautes v4
 

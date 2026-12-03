@@ -214,6 +214,13 @@ Config.DemolishRefund = 0.5
 Config.LeaderboardSize = 5
 Config.LeaderboardInterval = 10
 
+Config.BotCity = {
+	Enabled = true,
+	Name = "NeutralCity",
+	GrowInterval = 15,
+	RaidInterval = 90,
+}
+
 return Config
 ]]></ProtectedString>
 </Properties>
@@ -904,6 +911,86 @@ local function removeBuilding(data, key, buildingName)
 	end
 end
 
+local BOT_NAME = Config.BotCity and Config.BotCity.Name or "NeutralCity"
+local botData = nil
+
+local function placeBotBuilding(name, gx, gz)
+	local def = Config.Buildings[name]
+	if not def or not Builders[name] then return end
+	local ground = botData.origin + Vector3.new(gx * CELL, 0, gz * CELL)
+	local model = Builders[name](ground)
+	attachLabel(model, name, def.Population and 14 or 10)
+	model.Parent = botData.folder
+	botData.cells[gx .. "," .. gz] = name
+end
+
+local function botBuildingCount()
+	local count = 0
+	for _ in pairs(botData.cells) do
+		count = count + 1
+	end
+	return count
+end
+
+local function botPower()
+	if not botData then return 0 end
+	local count = botBuildingCount()
+	local towers = 0
+	for _, name in pairs(botData.cells) do
+		if name == "DefenseTower" then
+			towers = towers + 1
+		end
+	end
+	local soldiers = 20 + count * 8
+	local tanks = math.floor(count / 4)
+	return towers * 30 + soldiers * 10 + tanks * 100 + count * 5
+end
+
+local function createBotCity()
+	if not Config.BotCity or not Config.BotCity.Enabled then return end
+	local origin = Vector3.new(-PLOT_SPACING, 0, 0)
+	local folder = Instance.new("Folder")
+	folder.Name = "Plot_NeutralCity"
+
+	local base = Instance.new("Part")
+	base.Name = "Base"
+	base.Anchored = true
+	base.Size = Vector3.new(PLOT_WORLD, 2, PLOT_WORLD)
+	base.Position = origin + Vector3.new(0, -1, 0)
+	base.Color = Color3.fromRGB(120, 120, 128)
+	base.Material = Enum.Material.Concrete
+	base.TopSurface = Enum.SurfaceType.Smooth
+	base.Parent = folder
+	folder.Parent = workspace
+
+	botData = { origin = origin, folder = folder, cells = {} }
+
+	for gx = -3, 3 do
+		placeBotBuilding("Road", gx, 0)
+	end
+	placeBotBuilding("SmallHouse", -2, 1)
+	placeBotBuilding("Cafe", 0, 1)
+	placeBotBuilding("Barracks", 2, 1)
+	placeBotBuilding("DefenseTower", 0, -1)
+end
+
+local function destroyBotBuildings(amount)
+	local removed = 0
+	for key, buildingName in pairs(botData.cells) do
+		if removed >= amount then break end
+		if buildingName ~= "Road" then
+			botData.cells[key] = nil
+			for _, child in ipairs(botData.folder:GetChildren()) do
+				if child:IsA("Model") and child.Name == buildingName then
+					child:Destroy()
+					break
+				end
+			end
+			removed = removed + 1
+		end
+	end
+end
+
 BuildRequest.OnServerEvent:Connect(function(player, name, gx, gz)
 	local data = plots[player]
 	if not data then return end
@@ -1116,6 +1203,35 @@ AttackRequest.OnServerEvent:Connect(function(player, targetName)
 		return
 	end
 
+	if targetName == BOT_NAME and botData then
+		data.lastAttack = os.clock()
+		local army = getStat(player, "Soldier")
+		if not army or army.Value < 1 then
+			notify(player, "Tu n'as aucune armee ! Recrute des soldats.")
+			return
+		end
+		local myPower = defensePower(player, data)
+		if myPower > botPower() then
+			local reward = 200 + botBuildingCount() * 60
+			local money = getStat(player, "Money")
+			if money then
+				money.Value = money.Value + reward
+			end
+			destroyBotBuildings(2)
+			EventUpdate:FireAllClients("VILLE NEUTRE", player.Name .. " a pille la Ville Neutre (+" .. reward .. "$) !")
+		else
+			for unitName in pairs(Config.UnitStats) do
+				local stat = getStat(player, unitName)
+				if stat then
+					stat.Value = math.floor(stat.Value / 2)
+				end
+			end
+			notify(player, "DEFAITE... La Ville Neutre etait trop forte ! Recrute plus d'unites.")
+			EventUpdate:FireAllClients("VILLE NEUTRE", player.Name .. " a ete repousse par la Ville Neutre !")
+		end
+		return
+	end
+
 	local target = Players:FindFirstChild(targetName)
 	local targetData = target and plots[target]
 	if not targetData then return end
@@ -1317,10 +1433,62 @@ for _, player in ipairs(Players:GetPlayers()) do
 	createPlot(player)
 end
 
+createBotCity()
+
 game:BindToClose(function()
 	if not saveStore then return end
 	for player, data in pairs(plots) do
 		saveData(player, data)
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(Config.BotCity and Config.BotCity.GrowInterval or 15)
+		if botData then
+			local gx = math.random(-HALF, HALF - 1)
+			local gz = math.random(-HALF, HALF - 1)
+			local key = gx .. "," .. gz
+			if not botData.cells[key] then
+				local pick = Config.BuildingOrder[math.random(1, #Config.BuildingOrder)]
+				local def = Config.Buildings[pick]
+				if not def.NeedsRoad or hasNeighborRoad(botData, gx, gz) then
+					placeBotBuilding(pick, gx, gz)
+				elseif math.random(1, 2) == 1 then
+					placeBotBuilding("Road", gx, gz)
+				end
+			end
+		end
+	end
+end)
+
+task.spawn(function()
+	while true do
+		task.wait(Config.BotCity and Config.BotCity.RaidInterval or 90)
+		if botData then
+			local candidates = {}
+			for player, data in pairs(plots) do
+				table.insert(candidates, { player = player, data = data })
+			end
+			if #candidates > 0 then
+				local pick = candidates[math.random(1, #candidates)]
+				if defensePower(pick.player, pick.data) >= botPower() then
+					local money = getStat(pick.player, "Money")
+					if money then
+						money.Value = money.Value + 150
+					end
+					EventUpdate:FireAllClients("VILLE NEUTRE", pick.player.Name .. " a repousse un raid de la Ville Neutre et gagne 150$ !")
+				else
+					local money = getStat(pick.player, "Money")
+					local lost = 0
+					if money then
+						lost = math.floor(money.Value * 0.15)
+						money.Value = money.Value - lost
+					end
+					EventUpdate:FireAllClients("VILLE NEUTRE", "La Ville Neutre a raid " .. pick.player.Name .. " (-" .. lost .. "$) ! Renforcez vos defenses !")
+				end
+			end
+		end
 	end
 end)
 
@@ -1730,7 +1898,7 @@ cancelButton.MouseButton1Click:Connect(function()
 	infoLabel.Text = "Choisis un batiment, puis ACHETER, et clique sur ta parcelle."
 end)
 
-local sidePanel = makePanel(gui, UDim2.new(0, 200, 0, 620), UDim2.new(1, -210, 0.5, -310))
+local sidePanel = makePanel(gui, UDim2.new(0, 200, 0, 680), UDim2.new(1, -210, 0.5, -340))
 
 makeLabel(sidePanel, "RECRUTEMENT", UDim2.new(1, -10, 0, 22), UDim2.new(0, 5, 0, 4), {
 	TextColor3 = Color3.fromRGB(140, 190, 255),
@@ -1772,9 +1940,16 @@ makeLabel(sidePanel, "ATTAQUER", UDim2.new(1, -10, 0, 22), UDim2.new(0, 5, 0, 46
 	TextColor3 = Color3.fromRGB(255, 140, 140),
 })
 
+local botAttackButton = makeButton(sidePanel, "Attaquer la Ville Neutre", UDim2.new(1, -16, 0, 32), UDim2.new(0, 8, 0, 482), Color3.fromRGB(200, 120, 40))
+botAttackButton.TextScaled = false
+botAttackButton.TextSize = 14
+botAttackButton.MouseButton1Click:Connect(function()
+	AttackRequest:FireServer("NeutralCity")
+end)
+
 local playerList = Instance.new("ScrollingFrame")
 playerList.Size = UDim2.new(1, -16, 0, 150)
-playerList.Position = UDim2.new(0, 8, 0, 482)
+playerList.Position = UDim2.new(0, 8, 0, 518)
 playerList.BackgroundTransparency = 1
 playerList.BorderSizePixel = 0
 playerList.CanvasSize = UDim2.new(0, 0, 0, 0)

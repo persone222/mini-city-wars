@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v11
+# Mini City Wars (Roblox) — v12
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -9,6 +9,45 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 2. Ouvre **Roblox Studio**
 3. Menu **File > Open from File...** et selectionne `MiniCityWars.rbxlx`
 4. **F5** pour tester en solo, ou **File > Publish to Roblox** pour jouer a plusieurs
+
+## Nouveautes v12 — TOUT ce qui etait en attente est la !
+
+### Campagne solo (49)
+- **10 niveaux de campagne** : du Camp de bandits (300 pw) a la MEGACITE PRIMEVALE (15 000 pw) !
+- Chaque niveau conquis rapporte de 1000$ a 60 000$. Echec = -10% de soldats. Bouton dans MENU > CAMPAGNE SOLO
+
+### Quetes quotidiennes & hebdomadaires (58)
+- **2 quetes quotidiennes** (rebondissent chaque jour) : construire, gagner de l'argent, attaquer, recruter...
+- **1 quete hebdomadaire** qui tourne chaque semaine
+- Tout se reclame dans la fenetre QUETES (les missions classiques y sont toujours)
+
+### Encheres (62)
+- **Toutes les 4 minutes**, un batiment rare (Centre commercial, Banque, Mine d'or, Barrage...) est mis aux encheres !
+- Enchere dans MENU > ENCHERES : la meilleure offre gagne, le batiment est livre gratuitement dans ta ville
+- Les encherisseurs devances sont rembourses automatiquement
+
+### Artisanat (63)
+- 4 recettes dans MENU > ARTISANAT : bois -> argent, nourriture -> soldats, bois+energie -> munitions, et le **Coffre de guerre** (butin aleatoire : 5000$, 5 tanks ou 25 soldats !)
+
+### Boussole (66)
+- Bouton **CIBLER** dans la fenetre PAYS : une fleche doree en haut de l'ecran te guide vers le joueur choisi (distance affichee en direct)
+
+### Monde : iles/ponts (70), tunnels (71), zones neutres (72)
+- **Ponts en bois** decoratifs reliant les parcelles entre elles
+- **Tunnels secrets** : la porte noire au coin de chaque ville te teleporte vers une ville aleatoire !
+- **3 usines abandonnees** a conquerir sur la map : approche-toi et capture (1500$) pour +300$/cycle pour toujours
+
+### Chat ville (73)
+- Bouton **CHAT** a gauche : chat de ville avec le tag de ta guilde, cooldown 2s anti-spam
+
+### Guerre de guildes (75)
+- **Toutes les 10 minutes** : la guilde avec la plus grande puissance cumulee gagne — chaque membre recoit +2000$ !
+
+### Dons de batiments (77)
+- MENU > DON & VOTE : offre un batiment de ta ville a un allie (il apparait directement dans sa ville)
+
+### Vote de bannissement (79)
+- Un joueur soupconne de triche ? Lance un **vote de bannissement** (MENU > DON & VOTE) : majorite requise (min. 3 votes, 60s)
 
 ## Nouveautes v11
 

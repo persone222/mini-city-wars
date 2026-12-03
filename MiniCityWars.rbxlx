@@ -451,6 +451,53 @@ Config.GuildPrice = 5000
 Config.PayTaxRate = 0.10
 Config.ReinforcePrice = 2000
 
+-- V12 : campagne solo 10 niveaux
+Config.Campaign = {
+	{ Name = "Camp de bandits", Power = 300, Reward = 1000 },
+	{ Name = "Village rebelle", Power = 600, Reward = 2000 },
+	{ Name = "Bastion frontalier", Power = 1000, Reward = 3500 },
+	{ Name = "Fortresse de colline", Power = 1600, Reward = 5000 },
+	{ Name = "Cite fortifiee", Power = 2400, Reward = 8000 },
+	{ Name = "Dictature militaire", Power = 3500, Reward = 12000 },
+	{ Name = "Empire de fer", Power = 5000, Reward = 18000 },
+	{ Name = "Superpuissance", Power = 7000, Reward = 25000 },
+	{ Name = "Forteresse orbitale", Power = 10000, Reward = 40000 },
+	{ Name = "MEGACITE PRIMEVALE", Power = 15000, Reward = 60000 },
+}
+
+-- V12 : artisanat
+Config.CraftRecipes = {
+	{ Name = "Vendre 30 bois -> 800$", Wood = 30, Money = 800 },
+	{ Name = "40 nourriture -> 10 soldats", Food = 40, Soldier = 10 },
+	{ Name = "20 bois + 10 energie -> 3 munitions", Wood = 20, Energy = 10, Ammo = 3 },
+	{ Name = "Coffre de guerre (60 bois, 50 nour., 20 ener.)", Wood = 60, Food = 50, Energy = 20, Random = true },
+}
+
+-- V12 : quetes quotidiennes et hebdomadaires
+Config.DailyQuests = {
+	{ Kind = "Build", Goal = 5, Desc = "Construire 5 batiments", Reward = 1500 },
+	{ Kind = "Earn", Goal = 5000, Desc = "Gagner 5000$ de revenus", Reward = 1000 },
+	{ Kind = "Attack", Goal = 1, Desc = "Gagner 1 attaque", Reward = 800 },
+	{ Kind = "Recruit", Goal = 10, Desc = "Recruter 10 unites", Reward = 600 },
+}
+Config.WeeklyQuests = {
+	{ Kind = "Build", Goal = 30, Desc = "Construire 30 batiments", Reward = 12000 },
+	{ Kind = "Earn", Goal = 50000, Desc = "Gagner 50000$ de revenus", Reward = 10000 },
+	{ Kind = "Attack", Goal = 5, Desc = "Gagner 5 attaques", Reward = 8000 },
+	{ Kind = "Recruit", Goal = 100, Desc = "Recruter 100 unites", Reward = 6000 },
+}
+Config.DailyQuestCount = 2
+
+-- V12 : encheres et guerre de guilde
+Config.AuctionInterval = 240
+Config.AuctionDuration = 60
+Config.AuctionItems = { "Mall", "Bank", "GoldMine", "Dam", "Stadium", "Museum", "Airport", "Radar" }
+Config.AuctionStep = 500
+Config.GuildWarInterval = 600
+Config.GuildWarReward = 2000
+Config.ZoneIncome = 300
+Config.ZonePrice = 1500
+
 Config.EventInterval = 150
 
 Config.DemolishRefund = 0.5
@@ -553,13 +600,33 @@ return Config
 <string name="Name">EconomyRequest</string>
 </Properties>
 </Item>
+<Item class="RemoteEvent" referent="RBX23">
+<Properties>
+<string name="Name">ChatRequest</string>
+</Properties>
+</Item>
+<Item class="RemoteEvent" referent="RBX24">
+<Properties>
+<string name="Name">ChatUpdate</string>
+</Properties>
+</Item>
+<Item class="RemoteEvent" referent="RBX25">
+<Properties>
+<string name="Name">QuestUpdate</string>
+</Properties>
+</Item>
+<Item class="RemoteEvent" referent="RBX26">
+<Properties>
+<string name="Name">AuctionUpdate</string>
+</Properties>
 </Item>
 </Item>
-<Item class="ServerScriptService" referent="RBX23">
+</Item>
+<Item class="ServerScriptService" referent="RBX27">
 <Properties>
 <string name="Name">ServerScriptService</string>
 </Properties>
-<Item class="Script" referent="RBX24">
+<Item class="Script" referent="RBX28">
 <Properties>
 <string name="Name">GameManager</string>
 <ProtectedString name="Source"><![CDATA[
@@ -587,6 +654,10 @@ local LeaderboardUpdate = Remotes:WaitForChild("LeaderboardUpdate")
 local TravelRequest = Remotes:WaitForChild("TravelRequest")
 local WorldUpdate = Remotes:WaitForChild("WorldUpdate")
 local EconomyRequest = Remotes:WaitForChild("EconomyRequest")
+local ChatRequest = Remotes:WaitForChild("ChatRequest")
+local ChatUpdate = Remotes:WaitForChild("ChatUpdate")
+local QuestUpdate = Remotes:WaitForChild("QuestUpdate")
+local AuctionUpdate = Remotes:WaitForChild("AuctionUpdate")
 
 local saveStore = nil
 pcall(function()
@@ -698,6 +769,75 @@ end
 
 local function notify(player, message)
 	Notify:FireClient(player, message)
+end
+
+-- ============ V12 : QUETES QUOTIDIENNES / HEBDO ============
+local function assignQuests(data)
+	local day = math.floor(os.time() / 86400)
+	local week = math.floor(day / 7)
+	data.quests = { Day = day, Week = week, Daily = {}, Weekly = {} }
+	local pool = {}
+	for i = 1, #Config.DailyQuests do
+		table.insert(pool, i)
+	end
+	for _ = 1, math.min(Config.DailyQuestCount or 2, #pool) do
+		local pick = math.random(1, #pool)
+		local index = table.remove(pool, pick)
+		table.insert(data.quests.Daily, { Index = index, Progress = 0, Claimed = false })
+	end
+	local weekPick = ((week * 7 + day) % #Config.WeeklyQuests) + 1
+	data.quests.Weekly = { { Index = weekPick, Progress = 0, Claimed = false } }
+end
+
+local function sendQuests(player, data)
+	if not data.quests then
+		assignQuests(data)
+	end
+	local payload = { Daily = {}, Weekly = {} }
+	for i, quest in ipairs(data.quests.Daily) do
+		local def = Config.DailyQuests[quest.Index]
+		payload.Daily[i] = { Desc = def.Desc, Goal = def.Goal, Progress = quest.Progress, Claimed = quest.Claimed, Reward = def.Reward }
+	end
+	for i, quest in ipairs(data.quests.Weekly) do
+		local def = Config.WeeklyQuests[quest.Index]
+		payload.Weekly[i] = { Desc = def.Desc, Goal = def.Goal, Progress = quest.Progress, Claimed = quest.Claimed, Reward = def.Reward }
+	end
+	QuestUpdate:FireClient(player, payload)
+end
+
+local function progressQuest(player, data, kind, amount)
+	if not data.quests then return end
+	local day = math.floor(os.time() / 86400)
+	local week = math.floor(day / 7)
+	if data.quests.Day ~= day or data.quests.Week ~= week then
+		assignQuests(data)
+		sendQuests(player, data)
+	end
+	local changed = false
+	local allQuests = {}
+	for _, quest in ipairs(data.quests.Daily) do
+		table.insert(allQuests, { quest = quest, list = "Daily" })
+	end
+	for _, quest in ipairs(data.quests.Weekly) do
+		table.insert(allQuests, { quest = quest, list = "Weekly" })
+	end
+	for _, entry in ipairs(allQuests) do
+		local quest = entry.quest
+		local def = (entry.list == "Daily") and Config.DailyQuests[quest.Index] or Config.WeeklyQuests[quest.Index]
+		if def and def.Kind == kind and not quest.Claimed then
+			local before = quest.Progress
+			quest.Progress = math.min(def.Goal, quest.Progress + amount)
+			if quest.Progress ~= before then
+				changed = true
+				if quest.Progress >= def.Goal then
+					notify(player, "Quete accomplie : " .. def.Desc .. " ! Reclame-la dans QUETES.")
+				end
+			end
+		end
+	end
+	if changed then
+		sendQuests(player, data)
+	end
 end
 
 local function getStat(player, name)
@@ -843,6 +983,7 @@ local function saveData(player, data)
 		Debt = data.debt or 0,
 		Prestige = data.prestige or 0,
 		Guild = data.guild or "",
+		Campaign = data.campaignLevel or 0,
 	}
 	for _, resName in ipairs({ "Wood", "Food", "Energy" }) do
 		local resStat = getStat(player, resName)
@@ -910,6 +1051,50 @@ local function createPlot(player)
 
 	folder.Parent = workspace
 
+	-- V12 : pont decoratif vers la parcelle suivante
+	if index < Config.MaxPlots then
+		local bridge = Instance.new("Part")
+		bridge.Name = "Bridge"
+		bridge.Size = Vector3.new(64, 1, 8)
+		bridge.Position = origin + Vector3.new(PLOT_WORLD / 2 + 31, 0.5, 0)
+		bridge.Color = Color3.fromRGB(150, 110, 70)
+		bridge.Material = Enum.Material.WoodPlanks
+		bridge.Anchored = true
+		bridge.Parent = folder
+	end
+
+	-- V12 : tunnel secret vers une autre parcelle
+	local tunnel = Instance.new("Part")
+	tunnel.Name = "Tunnel"
+	tunnel.Size = Vector3.new(6, 6, 6)
+	tunnel.Position = origin + Vector3.new(PLOT_WORLD / 2 - 5, 3, PLOT_WORLD / 2 - 5)
+	tunnel.Color = Color3.fromRGB(40, 40, 40)
+	tunnel.Material = Enum.Material.SmoothPlastic
+	tunnel.Anchored = true
+	tunnel.Parent = folder
+	tunnel.Touched:Connect(function(hit)
+		local touchPlayer = Players:GetPlayerFromCharacter(hit.Parent)
+		if touchPlayer and plots[touchPlayer] then
+			local pdata = plots[touchPlayer]
+			if os.clock() - (pdata.lastTunnel or 0) < 5 then return end
+			local destinations = {}
+			for other, otherData in pairs(plots) do
+				if other ~= touchPlayer then
+					table.insert(destinations, otherData.origin + Vector3.new(0, 6, 0))
+				end
+			end
+			if #destinations > 0 then
+				pdata.lastTunnel = os.clock()
+				local character = touchPlayer.Character
+				local root = character and character:FindFirstChild("HumanoidRootPart")
+				if root then
+					root.CFrame = CFrame.new(destinations[math.random(1, #destinations)])
+					notify(touchPlayer, "TUNNEL SECRET ! Teleporte vers une autre ville !")
+				end
+			end
+		end
+	end)
+
 	local saved = loadData(player)
 
 	plots[player] = {
@@ -935,7 +1120,11 @@ local function createPlot(player)
 		guild = (saved and saved.Guild) or nil,
 		reinforceUntil = 0,
 		reinforcedBy = nil,
+		campaignLevel = (saved and saved.Campaign) or 0,
+		lastTunnel = 0,
 	}
+	assignQuests(plots[player])
+	sendQuests(player, plots[player])
 
 	local leaderstats = Instance.new("Folder")
 	leaderstats.Name = "leaderstats"
@@ -1686,6 +1875,7 @@ BuildRequest.OnServerEvent:Connect(function(player, name, gx, gz)
 		end
 	end
 	placeBuilding(player, data, def, gx, gz, name)
+	progressQuest(player, data, "Build", 1)
 
 	if name == "Road" then
 		progressMission(player, data, "BuildRoads10", 1)
@@ -1769,6 +1959,7 @@ ArmyRequest.OnServerEvent:Connect(function(player, unitName, count)
 	if unitName == "Soldier" then
 		progressMission(player, data, "Recruit20Soldiers", count)
 	end
+	progressQuest(player, data, "Recruit", count)
 	notify(player, count .. " " .. unitName .. "(s) recrute(s) !")
 end)
 
@@ -1924,6 +2115,54 @@ MissionClaim.OnServerEvent:Connect(function(player, index)
 end)
 
 local guilds = {}
+
+-- V12 : zones neutres / encheres / vote
+local zones = {}
+local auction = nil
+local voteState = nil
+
+local function findFreeCell(data)
+	for gx = -HALF, HALF - 1 do
+		for gz = -HALF, HALF - 1 do
+			if not data.cells[gx .. "," .. gz] then
+				return gx, gz
+			end
+		end
+	end
+	return nil
+end
+
+local function startAuction()
+	local item = Config.AuctionItems[math.random(1, #Config.AuctionItems)]
+	local def = Config.Buildings[item]
+	auction = {
+		Item = item,
+		Bid = math.max(500, math.floor((def and def.Price or 2000) * 0.4)),
+		Bidder = nil,
+		EndAt = os.clock() + (Config.AuctionDuration or 60),
+	}
+	AuctionUpdate:FireAllClients(item, auction.Bid, "", math.floor(auction.EndAt - os.clock()))
+	EventUpdate:FireAllClients("ENCHERE !", item .. " mis aux encheres ! Offre actuelle : " .. auction.Bid .. "$. Encherissez dans MENU !")
+end
+
+local function endAuction()
+	if auction.Bidder then
+		local winner = Players:FindFirstChild(auction.Bidder)
+		local data = winner and plots[winner]
+		if data then
+			local gx, gz = findFreeCell(data)
+			local def = Config.Buildings[auction.Item]
+			if gx and def and Builders[auction.Item] then
+				placeBuilding(winner, data, def, gx, gz, auction.Item)
+				notify(winner, "Tu as remporte l'enchere : " .. auction.Item .. " livre dans ta ville !")
+			end
+		end
+		EventUpdate:FireAllClients("ENCHERE TERMINEE", auction.Bidder .. " a remporte " .. auction.Item .. " pour " .. auction.Bid .. "$ !")
+	else
+		EventUpdate:FireAllClients("ENCHERE TERMINEE", "Personne n'a enchere sur " .. auction.Item .. ".")
+	end
+	auction = nil
+end
 
 EconomyRequest.OnServerEvent:Connect(function(player, cmd, value, extra)
 	local data = plots[player]
@@ -2151,6 +2390,238 @@ EconomyRequest.OnServerEvent:Connect(function(player, cmd, value, extra)
 		end
 		notify(player, "PRESTIGE " .. data.prestige .. " ! Ville reinitialisee, mais +" .. data.prestige * 10 .. "% de revenus PERMANENTS !")
 		EventUpdate:FireAllClients("PRESTIGE", player.Name .. " a atteint le PRESTIGE " .. data.prestige .. " !")
+	elseif cmd == "Campaign" then
+		local level = (data.campaignLevel or 0) + 1
+		local def = Config.Campaign[level]
+		if not def then
+			notify(player, "Campagne terminee ! Tu as conquis les 10 niveaux !")
+			return
+		end
+		local power = math.floor(defensePower(player, data))
+		if power >= def.Power then
+			data.campaignLevel = level
+			money.Value = money.Value + def.Reward
+			notify(player, "CAMPAGNE " .. level .. " : " .. def.Name .. " CONQUIS ! +" .. def.Reward .. "$ !")
+			if level >= #Config.Campaign then
+				EventUpdate:FireAllClients("CAMPAGNE TERMINEE", player.Name .. " a fini la campagne solo (10 niveaux) !")
+			end
+		else
+			local soldiers = getStat(player, "Soldier")
+			if soldiers and soldiers.Value > 5 then
+				soldiers.Value = math.floor(soldiers.Value * 0.9)
+			end
+			notify(player, "DEFAITE ! " .. def.Name .. " demande " .. def.Power .. " de puissance (tu as " .. power .. "). -10% de soldats.")
+		end
+	elseif cmd == "Craft" then
+		local index = math.floor(tonumber(value) or 0)
+		local recipe = Config.CraftRecipes[index]
+		if not recipe then return end
+		if recipe.Wood then
+			local wood = getStat(player, "Wood")
+			if not wood or wood.Value < recipe.Wood then
+				notify(player, "Il te faut " .. recipe.Wood .. " bois !")
+				return
+			end
+		end
+		if recipe.Food then
+			local food = getStat(player, "Food")
+			if not food or food.Value < recipe.Food then
+				notify(player, "Il te faut " .. recipe.Food .. " nourriture !")
+				return
+			end
+		end
+		if recipe.Energy then
+			local energy = getStat(player, "Energy")
+			if not energy or energy.Value < recipe.Energy then
+				notify(player, "Il te faut " .. recipe.Energy .. " energie !")
+				return
+			end
+		end
+		if recipe.Wood then
+			local wood = getStat(player, "Wood")
+			wood.Value = wood.Value - recipe.Wood
+		end
+		if recipe.Food then
+			local food = getStat(player, "Food")
+			food.Value = food.Value - recipe.Food
+		end
+		if recipe.Energy then
+			local energy = getStat(player, "Energy")
+			energy.Value = energy.Value - recipe.Energy
+		end
+		if recipe.Random then
+			local roll = math.random(1, 100)
+			if roll <= 40 then
+				money.Value = money.Value + 5000
+				notify(player, "COFFRE DE GUERRE : 5000$ !")
+			elseif roll <= 70 then
+				local tanks = getStat(player, "Tank")
+				if tanks then tanks.Value = tanks.Value + 5 end
+				notify(player, "COFFRE DE GUERRE : 5 tanks !")
+			else
+				local soldiers = getStat(player, "Soldier")
+				if soldiers then soldiers.Value = soldiers.Value + 25 end
+				notify(player, "COFFRE DE GUERRE : 25 soldats !")
+			end
+		elseif recipe.Money then
+			money.Value = money.Value + recipe.Money
+			notify(player, "Artisanat : +" .. recipe.Money .. "$ !")
+		elseif recipe.Soldier then
+			local soldiers = getStat(player, "Soldier")
+			if soldiers then soldiers.Value = soldiers.Value + recipe.Soldier end
+			notify(player, "Artisanat : +" .. recipe.Soldier .. " soldats !")
+		elseif recipe.Ammo then
+			data.ammo = (data.ammo or 0) + recipe.Ammo
+			notify(player, "Artisanat : +" .. recipe.Ammo .. " munitions !")
+		end
+	elseif cmd == "QuestClaim" then
+		local index = math.floor(tonumber(value) or 0)
+		if not data.quests then return end
+		local quest = nil
+		local def = nil
+		if index >= 100 then
+			quest = data.quests.Weekly[index - 100]
+			if quest then def = Config.WeeklyQuests[quest.Index] end
+		else
+			quest = data.quests.Daily[index]
+			if quest then def = Config.DailyQuests[quest.Index] end
+		end
+		if not quest or not def then return end
+		if quest.Claimed then
+			notify(player, "Quete deja reclamee !")
+			return
+		end
+		if quest.Progress < def.Goal then
+			notify(player, "Quete pas encore terminee (" .. quest.Progress .. "/" .. def.Goal .. ") !")
+			return
+		end
+		quest.Claimed = true
+		money.Value = money.Value + def.Reward
+		notify(player, "Quete reclamee : +" .. def.Reward .. "$ !")
+		sendQuests(player, data)
+	elseif cmd == "Bid" then
+		if not auction then
+			notify(player, "Aucune enchere en cours ! Reviens a la prochaine.")
+			return
+		end
+		local amount = math.floor(tonumber(value) or 0)
+		local minBid = auction.Bid + (Config.AuctionStep or 500)
+		if amount < minBid then
+			notify(player, "Il faut encherir au moins " .. minBid .. "$ !")
+			return
+		end
+		if money.Value < amount then
+			notify(player, "Pas assez d'argent pour cette enchere !")
+			return
+		end
+		if auction.Bidder then
+			local prev = Players:FindFirstChild(auction.Bidder)
+			local prevMoney = prev and getStat(prev, "Money")
+			if prevMoney then
+				prevMoney.Value = prevMoney.Value + auction.Bid
+			end
+		end
+		money.Value = money.Value - amount
+		auction.Bid = amount
+		auction.Bidder = player.Name
+		AuctionUpdate:FireAllClients(auction.Item, amount, player.Name, math.floor(auction.EndAt - os.clock()))
+		notify(player, "Enchere de " .. amount .. "$ placee sur " .. auction.Item .. " !")
+	elseif cmd == "CaptureZone" then
+		local zoneIndex = math.floor(tonumber(value) or 0)
+		local zone = zones[zoneIndex]
+		if not zone then return end
+		if zone.Owner then
+			notify(player, "Cette zone appartient deja a " .. zone.Owner .. " !")
+			return
+		end
+		if money.Value < (Config.ZonePrice or 1500) then
+			notify(player, "La capture coute " .. (Config.ZonePrice or 1500) .. "$ !")
+			return
+		end
+		local character = player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not root or (root.Position - zone.Part.Position).Magnitude > 50 then
+			notify(player, "Approche-toi de l'usine abandonnee (voyage puis marche jusqu'a elle) !")
+			return
+		end
+		money.Value = money.Value - (Config.ZonePrice or 1500)
+		zone.Owner = player.Name
+		zone.Part.Color = Color3.fromRGB(70, 130, 220)
+		zone.Label.Text = "USINE DE " .. player.Name .. "\n+" .. (Config.ZoneIncome or 300) .. "$/cycle"
+		notify(player, "Zone neutre capturee ! +" .. (Config.ZoneIncome or 300) .. "$ par cycle !")
+		EventUpdate:FireAllClients("ZONE CAPTUREE", player.Name .. " a capture une usine abandonnee !")
+	elseif cmd == "GiftBuilding" then
+		local allyName = tostring(value or "")
+		local ally = nil
+		for other, otherData in pairs(plots) do
+			if other.Name == allyName then
+				ally = other
+				break
+			end
+		end
+		if not ally or not data.allies[ally.UserId] then
+			notify(player, "Tu dois etre ALLIE avec " .. allyName .. " pour donner un batiment !")
+			return
+		end
+		local agx, agz = findFreeCell(plots[ally])
+		if not agx then
+			notify(player, allyName .. " n'a plus de place libre dans sa ville !")
+			return
+		end
+		local pickKey, pickName = nil, nil
+		for key, buildingName in pairs(data.cells) do
+			if buildingName ~= "Road" and Config.Buildings[buildingName] and Builders[buildingName] then
+				pickKey = key
+				pickName = buildingName
+				break
+			end
+		end
+		if not pickName then
+			notify(player, "Tu n'as aucun batiment a donner !")
+			return
+		end
+		removeBuilding(data, pickKey, pickName)
+		placeBuilding(ally, plots[ally], Config.Buildings[pickName], agx, agz, pickName)
+		notify(player, "Tu as donne un " .. pickName .. " a " .. allyName .. " !")
+		notify(ally, player.Name .. " t'a offre un " .. pickName .. " !")
+	elseif cmd == "VoteBan" then
+		local targetName = tostring(value or "")
+		if targetName == player.Name then
+			notify(player, "Tu ne peux pas voter contre toi-meme !")
+			return
+		end
+		local target = Players:FindFirstChild(targetName)
+		if not target then
+			notify(player, "Joueur introuvable !")
+			return
+		end
+		local now = os.clock()
+		if not voteState or voteState.Target ~= targetName or now > voteState.EndAt then
+			local playerCount = 0
+			for _ in pairs(plots) do
+				playerCount = playerCount + 1
+			end
+			voteState = {
+				Target = targetName,
+				Votes = {},
+				EndAt = now + 60,
+				Needed = math.max(3, math.floor(playerCount / 2) + 1),
+			}
+			EventUpdate:FireAllClients("VOTE DE BANNISSEMENT", player.Name .. " accuse " .. targetName .. " de triche ! " .. voteState.Needed .. " votes requis (MENU).")
+		end
+		for _, voter in ipairs(voteState.Votes) do
+			if voter == player.Name then
+				notify(player, "Tu as deja vote !")
+				return
+			end
+		end
+		table.insert(voteState.Votes, player.Name)
+		notify(player, "Vote compte : " .. #voteState.Votes .. "/" .. voteState.Needed .. " contre " .. targetName .. ".")
+		if #voteState.Votes >= voteState.Needed then
+			EventUpdate:FireAllClients("BANNISSEMENT", targetName .. " a ete banni par le vote des joueurs !")
+			target:Kick("Banni par le vote des joueurs de la ville.")
+			voteState = nil
+		end
 	elseif cmd == "Surrender" then
 		if not (data.tributeUntil and os.clock() < data.tributeUntil) then
 			notify(player, "Ta ville n'est pas occupee !")
@@ -2414,6 +2885,7 @@ AttackRequest.OnServerEvent:Connect(function(player, action, targetName)
 		end
 
 		progressMission(player, data, "WinAttack", 1)
+		progressQuest(player, data, "Attack", 1)
 		notify(player, "VICTOIRE ! Tu as pille " .. stolen .. "$ + " .. (Config.WarTax or 500) .. "$ de taxes de guerre a " .. targetName .. ".")
 		notify(target, player.Name .. " a attaque ta ville ! Tu perds la moitie de ton armee et " .. stolen .. "$.")
 	else
@@ -2650,6 +3122,52 @@ end
 createBots()
 applyWeather(1)
 
+-- ============ V12 : ZONES NEUTRES A CONQUERIR ============
+for zoneIndex = 1, 3 do
+	local zonePart = Instance.new("Part")
+	zonePart.Name = "NeutralZone"
+	zonePart.Size = Vector3.new(12, 10, 12)
+	zonePart.Position = Vector3.new(zoneIndex * PLOT_SPACING - PLOT_SPACING / 2, 5, -200)
+	zonePart.Color = Color3.fromRGB(110, 110, 110)
+	zonePart.Material = Enum.Material.Concrete
+	zonePart.Anchored = true
+	local billboard = Instance.new("BillboardGui")
+	billboard.Size = UDim2.new(0, 180, 0, 46)
+	billboard.StudsOffset = Vector3.new(0, 9, 0)
+	billboard.AlwaysOnTop = true
+	billboard.Parent = zonePart
+	local tag = Instance.new("TextLabel")
+	tag.Size = UDim2.new(1, 0, 1, 0)
+	tag.BackgroundTransparency = 1
+	tag.Text = "USINE ABANDONNEE\nCapture : 1500$ depuis MENU"
+	tag.TextColor3 = Color3.new(1, 1, 1)
+	tag.TextSize = 12
+	tag.TextScaled = false
+	tag.TextWrapped = true
+	tag.Font = Enum.Font.GothamBold
+	tag.Parent = billboard
+	zonePart.Parent = workspace
+	zones[zoneIndex] = { Part = zonePart, Owner = nil, Label = tag }
+end
+
+-- ============ V12 : CHAT VILLE ============
+local lastChat = {}
+ChatRequest.OnServerEvent:Connect(function(player, message)
+	if type(message) ~= "string" then return end
+	message = message:sub(1, 120)
+	message = message:gsub("[%c\128-\255]", "")
+	if #message < 1 then return end
+	local now = os.clock()
+	if lastChat[player] and now - lastChat[player] < 2 then return end
+	lastChat[player] = now
+	local data = plots[player]
+	local tag = (data and data.guild) and ("[" .. data.guild .. "] ") or ""
+	ChatUpdate:FireAllClients(player.Name, tag, message)
+end)
+Players.PlayerRemoving:Connect(function(leaving)
+	lastChat[leaving] = nil
+end)
+
 game:BindToClose(function()
 	if not saveStore then return end
 	for player, data in pairs(plots) do
@@ -2860,6 +3378,7 @@ task.spawn(function()
 						end
 					end
 					progressMission(player, data, "Earn2000", gained)
+					progressQuest(player, data, "Earn", gained)
 				end
 			end
 		end
@@ -2911,6 +3430,25 @@ task.spawn(function()
 
 		if elapsed % 10 == 0 then
 			for player, data in pairs(plots) do
+				-- V12 : revenus des zones neutres capturees
+				local zoneIncome = 0
+				for _, zone in pairs(zones) do
+					if zone.Owner == player.Name then
+						zoneIncome = zoneIncome + (Config.ZoneIncome or 300)
+					end
+				end
+				if zoneIncome > 0 then
+					local zMoney = getStat(player, "Money")
+					if zMoney then
+						zMoney.Value = zMoney.Value + zoneIncome
+					end
+				end
+				-- V12 : rollover des quetes quotidiennes/hebdo
+				local today = math.floor(os.time() / 86400)
+				if not data.quests or data.quests.Day ~= today then
+					assignQuests(data)
+					sendQuests(player, data)
+				end
 				if countActivated(player, data, "BankBoost") > 0 then
 					local money = getStat(player, "Money")
 					if money and money.Value > 0 then
@@ -2958,6 +3496,43 @@ task.spawn(function()
 			local weather = Config.Weathers[weatherIndex]
 			nextWeatherAt = elapsed + (weather and weather.Duration or 90)
 			applyWeather(math.random(1, #Config.Weathers))
+		end
+
+		-- V12 : encheres
+		if auction and os.clock() >= auction.EndAt then
+			endAuction()
+		end
+		if elapsed % (Config.AuctionInterval or 240) == 0 and elapsed > 0 and not auction then
+			startAuction()
+		end
+
+		-- V12 : guerre de guilde
+		if elapsed % (Config.GuildWarInterval or 600) == 0 and elapsed > 0 then
+			local guildPower = {}
+			for player, data in pairs(plots) do
+				if data.guild then
+					guildPower[data.guild] = (guildPower[data.guild] or 0) + math.floor(armyPower(player, data))
+				end
+			end
+			local bestName, bestPower = nil, 0
+			for name, power in pairs(guildPower) do
+				if power > bestPower then
+					bestName = name
+					bestPower = power
+				end
+			end
+			if bestName then
+				for player, data in pairs(plots) do
+					if data.guild == bestName then
+						local money = getStat(player, "Money")
+						if money then
+							money.Value = money.Value + (Config.GuildWarReward or 2000)
+						end
+						notify(player, "GUERRE DE GUILDE : [" .. bestName .. "] gagne ! +" .. (Config.GuildWarReward or 2000) .. "$ !")
+					end
+				end
+				EventUpdate:FireAllClients("GUERRE DE GUILDE", "La guilde [" .. bestName .. "] remporte la guerre (" .. bestPower .. " puissance cumulee) !")
+			end
 		end
 
 		if elapsed % (Config.LotteryInterval or 600) == 0 and elapsed > 0 then
@@ -3045,6 +3620,7 @@ task.spawn(function()
 					Level = cityLevel(player, data),
 					Grade = gradeFromPower(power),
 					Guild = data.guild or "",
+					CampaignLevel = data.campaignLevel or 0,
 					PosX = data.origin.X / PLOT_SPACING,
 				})
 			end
@@ -3070,15 +3646,15 @@ end)
 </Properties>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX25">
+<Item class="StarterPlayer" referent="RBX29">
 <Properties>
 <string name="Name">StarterPlayer</string>
 </Properties>
-<Item class="StarterPlayerScripts" referent="RBX26">
+<Item class="StarterPlayerScripts" referent="RBX30">
 <Properties>
 <string name="Name">StarterPlayerScripts</string>
 </Properties>
-<Item class="LocalScript" referent="RBX27">
+<Item class="LocalScript" referent="RBX31">
 <Properties>
 <string name="Name">ClientMain</string>
 <ProtectedString name="Source"><![CDATA[
@@ -3103,6 +3679,10 @@ local MissionUpdate = Remotes:WaitForChild("MissionUpdate")
 local TravelRequest = Remotes:WaitForChild("TravelRequest")
 local WorldUpdate = Remotes:WaitForChild("WorldUpdate")
 local EconomyRequest = Remotes:WaitForChild("EconomyRequest")
+local ChatRequest = Remotes:WaitForChild("ChatRequest")
+local ChatUpdate = Remotes:WaitForChild("ChatUpdate")
+local QuestUpdate = Remotes:WaitForChild("QuestUpdate")
+local AuctionUpdate = Remotes:WaitForChild("AuctionUpdate")
 local Notify = Remotes:WaitForChild("Notify")
 local EventUpdate = Remotes:WaitForChild("EventUpdate")
 local LeaderboardUpdate = Remotes:WaitForChild("LeaderboardUpdate")
@@ -3284,6 +3864,7 @@ local leftDefs = {
 	{ "RECHERCHE", Color3.fromRGB(70, 140, 200) },
 	{ "ALLIANCE", Color3.fromRGB(90, 110, 200) },
 	{ "QUETES", Color3.fromRGB(180, 150, 60) },
+	{ "CHAT", Color3.fromRGB(60, 150, 150) },
 }
 local leftButtons = {}
 for index, def in ipairs(leftDefs) do
@@ -3943,6 +4524,116 @@ prestigeButton.MouseButton1Click:Connect(function()
 	end
 end)
 
+makeLabel(menuScroll, "CAMPAGNE SOLO", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+local campaignLabel = makeLabel(menuScroll, "Niveau 1/10", UDim2.new(1, -8, 0, 18), UDim2.new(0, 4, 0, 0), {
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 13,
+})
+local campaignButton = makeButton(menuScroll, "ATTAQUER LE NIVEAU SUIVANT", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(200, 100, 50))
+campaignButton.TextSize = 13
+campaignButton.MouseButton1Click:Connect(function()
+	EconomyRequest:FireServer("Campaign", 0)
+end)
+
+makeLabel(menuScroll, "ENCHERES", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+local auctionLabel = makeLabel(menuScroll, "Aucune enchere en cours.", UDim2.new(1, -8, 0, 32), UDim2.new(0, 4, 0, 0), {
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 12,
+	TextWrapped = true,
+})
+local bidBox = Instance.new("TextBox")
+bidBox.PlaceholderText = "Ton offre ($)"
+bidBox.Text = ""
+bidBox.TextSize = 13
+bidBox.TextColor3 = Color3.fromRGB(30, 30, 30)
+bidBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
+bidBox.Size = UDim2.new(1, -8, 0, 24)
+bidBox.Position = UDim2.new(0, 4, 0, 0)
+local bidCorner = Instance.new("UICorner")
+bidCorner.CornerRadius = UDim.new(0, 6)
+bidCorner.Parent = bidBox
+bidBox.Parent = menuScroll
+local bidButton = makeButton(menuScroll, "ENCHERIR", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(200, 130, 40))
+bidButton.TextSize = 13
+bidButton.MouseButton1Click:Connect(function()
+	EconomyRequest:FireServer("Bid", tonumber(bidBox.Text))
+end)
+
+makeLabel(menuScroll, "ARTISANAT", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+for recipeIndex, recipe in ipairs(Config.CraftRecipes or {}) do
+	local button = makeButton(menuScroll, recipe.Name, UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(110, 90, 60))
+	button.TextSize = 12
+	button.MouseButton1Click:Connect(function()
+		EconomyRequest:FireServer("Craft", recipeIndex)
+	end)
+end
+
+makeLabel(menuScroll, "DON & VOTE", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+local giftBox = Instance.new("TextBox")
+giftBox.PlaceholderText = "Allie (don de batiment)..."
+giftBox.Text = ""
+giftBox.TextSize = 13
+giftBox.TextColor3 = Color3.fromRGB(30, 30, 30)
+giftBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
+giftBox.Size = UDim2.new(1, -8, 0, 24)
+giftBox.Position = UDim2.new(0, 4, 0, 0)
+local giftCorner = Instance.new("UICorner")
+giftCorner.CornerRadius = UDim.new(0, 6)
+giftCorner.Parent = giftBox
+giftBox.Parent = menuScroll
+local giftButton = makeButton(menuScroll, "DONNER UN BATIMENT", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(100, 140, 100))
+giftButton.TextSize = 13
+giftButton.MouseButton1Click:Connect(function()
+	EconomyRequest:FireServer("GiftBuilding", giftBox.Text)
+end)
+local voteBox = Instance.new("TextBox")
+voteBox.PlaceholderText = "Tricheur presume..."
+voteBox.Text = ""
+voteBox.TextSize = 13
+voteBox.TextColor3 = Color3.fromRGB(30, 30, 30)
+voteBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
+voteBox.Size = UDim2.new(1, -8, 0, 24)
+voteBox.Position = UDim2.new(0, 4, 0, 0)
+local voteCorner = Instance.new("UICorner")
+voteCorner.CornerRadius = UDim.new(0, 6)
+voteCorner.Parent = voteBox
+voteBox.Parent = menuScroll
+local voteButton = makeButton(menuScroll, "VOTER BANNISSEMENT", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(160, 70, 70))
+voteButton.TextSize = 13
+voteButton.MouseButton1Click:Connect(function()
+	EconomyRequest:FireServer("VoteBan", voteBox.Text)
+end)
+
+AuctionUpdate.OnClientEvent:Connect(function(item, bid, bidder, timeLeft)
+	if item then
+		auctionLabel.Text = item .. " | meilleure offre : " .. formatNumber(bid or 0) .. "$" .. ((bidder and bidder ~= "") and (" par " .. bidder) or "") .. "\nTemps restant : " .. (timeLeft or 0) .. "s"
+	else
+		auctionLabel.Text = "Aucune enchere en cours."
+	end
+end)
+
 local function clientIsAdmin()
 	if RunService:IsStudio() then
 		return true
@@ -4075,9 +4766,83 @@ end)
 refreshAlliancePanel()
 
 -- ============ FENETRE QUETES (missions) ============
-local questsWindow, questsClose = makeWindow("QUETES", 320, 280)
-local missionsFrame = makeScroll(questsWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
+local questsWindow, questsClose = makeWindow("QUETES", 320, 520)
+makeLabel(questsWindow, "MISSIONS", UDim2.new(1, -16, 0, 18), UDim2.new(0, 8, 0, 30), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+local missionsFrame = makeScroll(questsWindow, UDim2.new(0, 8, 0, 50), UDim2.new(1, -16, 0, 160))
 local missionRows = {}
+makeLabel(questsWindow, "QUETES DU JOUR (quotidiennes)", UDim2.new(1, -16, 0, 18), UDim2.new(0, 8, 0, 220), {
+	TextColor3 = Color3.fromRGB(140, 220, 255),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+makeLabel(questsWindow, "QUETE DE LA SEMAINE (hebdomadaire)", UDim2.new(1, -16, 0, 18), UDim2.new(0, 8, 0, 360), {
+	TextColor3 = Color3.fromRGB(200, 160, 255),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+local dailyQuestsFrame = makeScroll(questsWindow, UDim2.new(0, 8, 0, 240), UDim2.new(1, -16, 0, 112))
+local weeklyQuestsFrame = makeScroll(questsWindow, UDim2.new(0, 8, 0, 380), UDim2.new(1, -16, 0, 110))
+
+local function buildQuestRows(frame, list, baseIndex)
+	for _, child in ipairs(frame:GetChildren()) do
+		if child:IsA("Frame") then
+			child:Destroy()
+		end
+	end
+	for index, quest in ipairs(list) do
+		local row = Instance.new("Frame")
+		row.Size = UDim2.new(1, -4, 0, 44)
+		row.Position = UDim2.new(0, 0, 0, (index - 1) * 46)
+		row.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
+		row.BorderSizePixel = 0
+		local rowCorner = Instance.new("UICorner")
+		rowCorner.CornerRadius = UDim.new(0, 6)
+		rowCorner.Parent = row
+		row.Parent = frame
+
+		local status = ""
+		local color = Color3.fromRGB(70, 100, 150)
+		if quest.Claimed then
+			status = " [OK]"
+			color = Color3.fromRGB(80, 80, 90)
+		elseif quest.Progress >= quest.Goal then
+			status = " !"
+			color = Color3.fromRGB(40, 170, 70)
+		end
+
+		local questText = Instance.new("TextLabel")
+		questText.Size = UDim2.new(1, -96, 1, -6)
+		questText.Position = UDim2.new(0, 4, 0, 3)
+		questText.BackgroundTransparency = 1
+		questText.Text = quest.Desc .. " (" .. quest.Progress .. "/" .. quest.Goal .. ")" .. status .. "\nRecompense : +" .. quest.Reward .. "$"
+		questText.TextColor3 = Color3.new(1, 1, 1)
+		questText.TextSize = 11
+		questText.TextWrapped = true
+		questText.TextXAlignment = Enum.TextXAlignment.Left
+		questText.Font = Enum.Font.Gotham
+		questText.Parent = row
+
+		local claimButton = makeButton(row, quest.Claimed and "Fait" or (quest.Progress >= quest.Goal and "OK !" or "..."), UDim2.new(0, 84, 0, 36), UDim2.new(1, -88, 0, 4), color)
+		claimButton.TextSize = 13
+		if not quest.Claimed and quest.Progress >= quest.Goal then
+			claimButton.MouseButton1Click:Connect(function()
+				EconomyRequest:FireServer("QuestClaim", baseIndex + index)
+			end)
+		end
+	end
+end
+
+QuestUpdate.OnClientEvent:Connect(function(payload)
+	buildQuestRows(dailyQuestsFrame, payload.Daily or {}, 0)
+	buildQuestRows(weeklyQuestsFrame, payload.Weekly or {}, 100)
+end)
 
 MissionUpdate.OnClientEvent:Connect(function(payload)
 	for _, row in ipairs(missionRows) do
@@ -4126,6 +4891,81 @@ MissionUpdate.OnClientEvent:Connect(function(payload)
 	end
 end)
 
+-- ============ V12 : BOUSSOLE ============
+local PLOT_SPACING_CLIENT = (Config.CellSize or 12) * (Config.CellsPerSide or 20) + 60
+local compassLabel = makeLabel(gui, "▲", UDim2.new(0, 36, 0, 36), UDim2.new(0.5, 252, 0, 10), {
+	TextColor3 = Color3.fromRGB(255, 200, 60),
+	TextScaled = false,
+	TextSize = 30,
+})
+local compassTargetLabel = makeLabel(gui, "", UDim2.new(0, 150, 0, 14), UDim2.new(0.5, 195, 0, 46), {
+	TextScaled = false,
+	TextSize = 10,
+})
+local compassTarget = nil
+
+-- ============ V12 : FENETRE CHAT ============
+local chatWindow, chatClose = makeWindow("CHAT VILLE", 300, 300)
+local chatScroll = makeScroll(chatWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -104))
+local chatLayout = Instance.new("UIListLayout")
+chatLayout.Padding = UDim.new(0, 4)
+chatLayout.Parent = chatScroll
+local chatBox = Instance.new("TextBox")
+chatBox.PlaceholderText = "Ton message..."
+chatBox.Text = ""
+chatBox.TextSize = 13
+chatBox.TextColor3 = Color3.fromRGB(30, 30, 30)
+chatBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
+chatBox.Size = UDim2.new(1, -70, 0, 28)
+chatBox.Position = UDim2.new(0, 8, 1, -64)
+local chatCorner = Instance.new("UICorner")
+chatCorner.CornerRadius = UDim.new(0, 6)
+chatCorner.Parent = chatBox
+chatBox.Parent = chatWindow
+local chatSend = makeButton(chatWindow, "ENVOYER", UDim2.new(0, 56, 0, 28), UDim2.new(1, -62, 1, -64), Color3.fromRGB(40, 150, 150))
+chatSend.TextSize = 12
+chatSend.MouseButton1Click:Connect(function()
+	if chatBox.Text ~= "" then
+		ChatRequest:FireServer(chatBox.Text)
+		chatBox.Text = ""
+	end
+end)
+chatBox.FocusLost:Connect(function(enterPressed)
+	if enterPressed and chatBox.Text ~= "" then
+		ChatRequest:FireServer(chatBox.Text)
+		chatBox.Text = ""
+	end
+end)
+local chatCount = 0
+ChatUpdate.OnClientEvent:Connect(function(sender, tag, message)
+	chatCount = chatCount + 1
+	local row = makeLabel(chatScroll, sender .. " : " .. tag .. message, UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), {
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextScaled = false,
+		TextSize = 12,
+		TextWrapped = true,
+		Font = Enum.Font.Gotham,
+	})
+	row.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
+	row.BackgroundTransparency = 0.3
+	if chatCount > 40 then
+		for _, child in ipairs(chatScroll:GetChildren()) do
+			if child:IsA("TextLabel") then
+				child:Destroy()
+				break
+			end
+		end
+	end
+	chatScroll.CanvasPosition = Vector2.new(0, 100000)
+end)
+leftButtons["CHAT"].MouseButton1Click:Connect(function()
+	toggleWindow(chatWindow)
+end)
+chatClose.MouseButton1Click:Connect(function()
+	chatWindow.Visible = false
+	openWindow = nil
+end)
+
 -- ============ FENETRE PAYS ============
 local paysWindow, paysClose = makeWindow("PAYS DU MONDE", 340, 300)
 local paysList = makeScroll(paysWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
@@ -4134,6 +4974,33 @@ paysLayout.Padding = UDim.new(0, 6)
 paysLayout.Parent = paysList
 
 local lastWorld = {}
+
+RunService.RenderStepped:Connect(function()
+	if not compassTarget then return end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not root then return end
+	local targetPos = nil
+	for _, country in ipairs(lastWorld) do
+		if country.Name == compassTarget then
+			targetPos = Vector3.new((country.PosX or 0) * PLOT_SPACING_CLIENT, 0, 0)
+			break
+		end
+	end
+	if not targetPos then
+		compassTargetLabel.Text = compassTarget .. " (introuvable)"
+		return
+	end
+	local dir = targetPos - root.Position
+	local camera = workspace.CurrentCamera
+	if not camera then return end
+	local look = camera.CFrame.LookVector
+	local bearing = math.deg(math.atan2(-dir.X, -dir.Z))
+	local lookYaw = math.deg(math.atan2(-look.X, -look.Z))
+	compassLabel.Rotation = bearing - lookYaw
+	compassTargetLabel.Text = "-> " .. compassTarget .. " (" .. math.floor(dir.Magnitude) .. "m)"
+end)
+
 local function refreshPaysList()
 	for _, child in ipairs(paysList:GetChildren()) do
 		if child:IsA("Frame") then
@@ -4159,7 +5026,7 @@ local function refreshPaysList()
 		if country.Guild and country.Guild ~= "" then
 			sub = sub .. " [" .. country.Guild .. "]"
 		end
-		local info = makeLabel(row, country.Name .. tag .. sub .. "\n" .. formatNumber(country.Money) .. "$ | " .. formatNumber(country.Power) .. " pw | " .. country.Buildings .. " bat.", UDim2.new(1, -90, 1, -6), UDim2.new(0, 6, 0, 3), {
+		local info = makeLabel(row, country.Name .. tag .. sub .. "\n" .. formatNumber(country.Money) .. "$ | " .. formatNumber(country.Power) .. " pw | " .. country.Buildings .. " bat.", UDim2.new(1, -160, 1, -6), UDim2.new(0, 6, 0, 3), {
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextScaled = false,
 			TextSize = 11,
@@ -4175,6 +5042,16 @@ local function refreshPaysList()
 				TravelRequest:FireServer(country.Name)
 			end)
 		end
+
+		local targetButton = makeButton(row, isMe and "-" or "CIBLER", UDim2.new(0, 64, 0, 26), UDim2.new(1, -148, 0, 7), Color3.fromRGB(60, 60, 80))
+		targetButton.ZIndex = 11
+		targetButton.TextSize = 12
+		if not isMe then
+			targetButton.MouseButton1Click:Connect(function()
+				compassTarget = country.Name
+				compassTargetLabel.Text = "Boussole -> " .. country.Name
+			end)
+		end
 	end
 end
 
@@ -4185,6 +5062,7 @@ WorldUpdate.OnClientEvent:Connect(function(world)
 			statsLabels["Batiments"].Text = "Batiments : " .. country.Buildings
 			statsLabels["Munitions"].Text = "Munitions : " .. (country.Ammo or 0)
 			gradeLabel.Text = (country.Grade or "Recrue") .. " | Niveau " .. (country.Level or 1) .. ((country.Guild and country.Guild ~= "") and (" | [" .. country.Guild .. "]") or "")
+			campaignLabel.Text = "Campagne : niveau " .. ((country.CampaignLevel or 0) + 1) .. "/10"
 			if country.Shield then
 				statsLabels["Bouclier"].Text = "Bouclier : ACTIF"
 				statsLabels["Bouclier"].TextColor3 = Color3.fromRGB(120, 255, 140)

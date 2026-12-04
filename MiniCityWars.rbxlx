@@ -329,6 +329,258 @@ Config.Buildings = {
 		NeedsRoad = true,
 		Desc = "-50% argent pille",
 	},
+	Cascade = {
+		Price = 1200,
+		Income = 2,
+		NeedsRoad = false,
+		Desc = "Cascade artificielle, decor + bonheur",
+	},
+	Zoo = {
+		Price = 6000,
+		Income = 14,
+		EnergyUse = 2,
+		NeedsRoad = true,
+		Desc = "Animaux : gros revenus touristiques",
+	},
+	Aquarium = {
+		Price = 5000,
+		Income = 12,
+		EnergyUse = 2,
+		NeedsRoad = true,
+		Desc = "Revenus touristiques",
+	},
+	Cinema = {
+		Price = 4000,
+		Income = 10,
+		NeedsRoad = true,
+		Desc = "Seances de cine a gogo",
+	},
+	Bowling = {
+		Price = 3200,
+		Income = 8,
+		NeedsRoad = true,
+		Desc = "Divertissement populaire",
+	},
+	Piscine = {
+		Price = 2500,
+		Income = 6,
+		NeedsRoad = true,
+		Desc = "Piscine municipale",
+	},
+	Bibliotheque = {
+		Price = 2000,
+		Research = true,
+		NeedsRoad = true,
+		Desc = "+recherche par cycle",
+	},
+	FireStation2 = {
+		Price = 2200,
+		FireProtection = true,
+		NeedsRoad = true,
+		Desc = "Grande caserne : -50% degats d'evenements",
+	},
+	Cimetiere = {
+		Price = 800,
+		Income = 3,
+		NeedsRoad = false,
+		Desc = "+bonheur (etrangement paisible)",
+	},
+	Creche = {
+		Price = 1500,
+		Population = 8,
+		NeedsRoad = true,
+		Desc = "+8 population (naissances !)",
+	},
+	Tribunal = {
+		Price = 3500,
+		PoliceProtection = true,
+		NeedsRoad = true,
+		Desc = "Reduit la criminalite (protection pillards)",
+	},
+	Prison = {
+		Price = 4500,
+		PoliceProtection = true,
+		Income = 2,
+		NeedsRoad = true,
+		Desc = "Emprisonne les pillards + petit revenu",
+	},
+	Mairie = {
+		Price = 6000,
+		IncomePct = 0.05,
+		NeedsRoad = true,
+		Desc = "Decrets : +5% revenus",
+	},
+	MegaHopital = {
+		Price = 9000,
+		Population = 30,
+		EnergyUse = 3,
+		NeedsRoad = true,
+		Desc = "+30 population !",
+	},
+	GratteCiel = {
+		Price = 15000,
+		Income = 40,
+		Population = 25,
+		EnergyUse = 4,
+		NeedsRoad = true,
+		Desc = "Luxe : revenu enorme +25 pop",
+	},
+	TourObservation = {
+		Price = 3000,
+		Income = 4,
+		NeedsRoad = true,
+		Desc = "Vue panoramique sur toute la ville",
+	},
+	AntenneRadio = {
+		Price = 2500,
+		ArmyBoost = 0.03,
+		NeedsRoad = true,
+		Desc = "+3% puissance d'armee (moral !)",
+	},
+	Satellite = {
+		Price = 7000,
+		Research = true,
+		EnergyUse = 3,
+		NeedsRoad = true,
+		Desc = "Communication : +recherche par cycle",
+	},
+	UsineMissiles = {
+		Price = 8000,
+		MissileFactory = true,
+		EnergyUse = 3,
+		NeedsRoad = true,
+		Desc = "-1 munition par missile (min. 3)",
+	},
+	CentreCommandement = {
+		Price = 10000,
+		ArmyBoost = 0.05,
+		EnergyUse = 2,
+		NeedsRoad = true,
+		Desc = "+5% puissance d'armee",
+	},
+	DepotMunitions = {
+		Price = 2000,
+		AmmoProd = 2,
+		NeedsRoad = true,
+		Desc = "+2 munitions gratuites par cycle",
+	},
+	Raffinerie = {
+		Price = 5500,
+		Income = 12,
+		EnergyUse = 3,
+		NeedsRoad = true,
+		Desc = "Petrole : gros revenus",
+	},
+	FermeSolaire = {
+		Price = 3000,
+		EnergyProd = 8,
+		NeedsRoad = false,
+		Desc = "+8 energie propre",
+	},
+	Recyclage = {
+		Price = 2800,
+		Income = 7,
+		EnergyUse = 1,
+		NeedsRoad = true,
+		Desc = "Transforme les dechets en argent",
+	},
+	Decharge = {
+		Price = 1200,
+		Income = 8,
+		NeedsRoad = false,
+		Desc = "Argent sale... mais de l'argent",
+	},
+	MarchePuces = {
+		Price = 900,
+		Income = 4,
+		NeedsRoad = true,
+		Desc = "Petit revenu frequent",
+	},
+	Serre = {
+		Price = 1800,
+		FoodProd = true,
+		NeedsRoad = true,
+		Desc = "Nourriture hors-saison (+3/cycle)",
+	},
+	ChateauEau = {
+		Price = 1600,
+		Income = 2,
+		NeedsRoad = false,
+		Desc = "Eau pour tous les citoyens",
+	},
+	Fontaine = {
+		Price = 1000,
+		Income = 1,
+		NeedsRoad = false,
+		Desc = "Bonheur des passants",
+	},
+	Statue = {
+		Price = 5000,
+		ArmyBoost = 0.03,
+		NeedsRoad = false,
+		Desc = "Ta statue ! +3% moral de l'armee",
+	},
+	PontDeco = {
+		Price = 700,
+		NeedsRoad = false,
+		Desc = "Pont decoratif pur",
+	},
+	ParcAttractions = {
+		Price = 12000,
+		Income = 30,
+		EnergyUse = 4,
+		NeedsRoad = true,
+		Desc = "Montagnes russes : tres gros revenus",
+	},
+	Manege = {
+		Price = 2600,
+		Income = 6,
+		NeedsRoad = true,
+		Desc = "Tournez tournez petits chevaux",
+	},
+	Restaurant = {
+		Price = 4800,
+		Income = 12,
+		NeedsRoad = true,
+		Desc = "Gastronomie de luxe",
+	},
+	Kebab = {
+		Price = 600,
+		Income = 3,
+		NeedsRoad = true,
+		Desc = "Pas cher, populaire, indispensable",
+	},
+	Pizzeria = {
+		Price = 800,
+		Income = 4,
+		NeedsRoad = true,
+		Desc = "Livraison rapide garantie",
+	},
+	Boulangerie = {
+		Price = 500,
+		Income = 3,
+		NeedsRoad = true,
+		Desc = "Baguettes chaudes chaque matin",
+	},
+	MagasinMeubles = {
+		Price = 1400,
+		Income = 5,
+		NeedsRoad = true,
+		Desc = "Meubles et bricolage",
+	},
+	Imprimerie = {
+		Price = 1700,
+		Income = 4,
+		NeedsRoad = true,
+		Desc = "Publicite : tes quetes vont plus vite (theme)",
+	},
+	StudioTV = {
+		Price = 7500,
+		Income = 16,
+		EnergyUse = 3,
+		NeedsRoad = true,
+		Desc = "Publicite TV = gros revenus",
+	},
 }
 
 Config.BuildingOrder = {
@@ -339,6 +591,13 @@ Config.BuildingOrder = {
 	"Bank", "Seaport", "CivilAirport", "Church", "Mall", "Farm",
 	"GasStation", "Hotel", "Museum", "Barracks2", "GoldMine", "Sawmill",
 	"Dam", "WindTurbine", "Bunker", "Radar",
+	"Cascade", "Zoo", "Aquarium", "Cinema", "Bowling", "Piscine",
+	"Bibliotheque", "FireStation2", "Cimetiere", "Creche", "Tribunal", "Prison",
+	"Mairie", "MegaHopital", "GratteCiel", "TourObservation", "AntenneRadio", "Satellite",
+	"UsineMissiles", "CentreCommandement", "DepotMunitions", "Raffinerie", "FermeSolaire", "Recyclage",
+	"Decharge", "MarchePuces", "Serre", "ChateauEau", "Fontaine", "Statue",
+	"PontDeco", "ParcAttractions", "Manege", "Restaurant", "Kebab", "Pizzeria",
+	"Boulangerie", "MagasinMeubles", "Imprimerie", "StudioTV",
 }
 
 Config.EnergyUseOverrides = nil
@@ -982,6 +1241,7 @@ end
 
 local function armyPower(player, data)
 	local multiplier = 1 + 0.10 * (data.upgrades.ArmyPower or 0)
+	multiplier = multiplier + (countActivatedSum(player, data, "ArmyBoost") or 0)
 	local generals = getStat(player, "General")
 	if generals and generals.Value > 0 then
 		multiplier = multiplier + 0.10 * generals.Value
@@ -1772,6 +2032,86 @@ local function attachLabel(model, text, height)
 	label.Parent = billboard
 	billboard.Parent = main
 end
+
+-- Fix : builders manquants des batiments d'origine (Park, Hospital, Radar)
+Builders.Park = basicBuilder("Park", V(11, 0.6, 11), C(90, 160, 90), Enum.Material.Grass, V(2, 4, 2), C(110, 80, 50), Enum.Material.Wood)
+Builders.Hospital = basicBuilder("Hospital", V(10, 8, 10), C(240, 240, 245), Enum.Material.Concrete, V(11, 1.2, 11), C(200, 60, 60), Enum.Material.SmoothPlastic)
+Builders.Radar = basicBuilder("Radar", V(3, 10, 3), C(150, 150, 155), Enum.Material.Metal, V(7, 1, 7), C(220, 220, 220), Enum.Material.Metal)
+
+-- ============ V14 : BUILDERS DES 40 NOUVEAUX BATIMENTS ============
+Builders.Cascade = function(pos)
+	local model = Instance.new("Model")
+	model.Name = "Cascade"
+	newPart({ Name = "Main", Size = V(10, 4, 6), Position = pos + V(0, 2, 0), Color = C(130, 120, 110), Material = Enum.Material.Slate, Parent = model })
+	newPart({ Size = V(6, 5, 1), Position = pos + V(0, 3.5, 2.6), Color = C(90, 170, 230), Material = Enum.Material.Glass, Transparency = 0.3, CanCollide = false, Parent = model })
+	newPart({ Size = V(8, 0.6, 4), Position = pos + V(0, 0.5, -2), Color = C(90, 170, 230), Material = Enum.Material.Glass, Transparency = 0.3, Parent = model })
+	return model
+end
+Builders.ChateauEau = function(pos)
+	local model = Instance.new("Model")
+	model.Name = "ChateauEau"
+	newPart({ Name = "Main", Size = V(2, 8, 2), Position = pos + V(0, 4, 0), Color = C(150, 150, 155), Material = Enum.Material.Concrete, Parent = model })
+	newPart({ Shape = Enum.PartType.Cylinder, Size = V(6, 8, 8), Position = pos + V(0, 10, 0), Color = C(180, 200, 220), Material = Enum.Material.Metal, Parent = model })
+	return model
+end
+Builders.Fontaine = function(pos)
+	local model = Instance.new("Model")
+	model.Name = "Fontaine"
+	newPart({ Name = "Main", Size = V(8, 1, 8), Position = pos + V(0, 0.7, 0), Color = C(170, 170, 175), Material = Enum.Material.Marble, Parent = model })
+	newPart({ Shape = Enum.PartType.Ball, Size = V(2, 2, 2), Position = pos + V(0, 2.2, 0), Color = C(90, 170, 230), Material = Enum.Material.Glass, CanCollide = false, Parent = model })
+	return model
+end
+Builders.Statue = function(pos)
+	local model = Instance.new("Model")
+	model.Name = "Statue"
+	newPart({ Name = "Main", Size = V(4, 2, 4), Position = pos + V(0, 1, 0), Color = C(140, 140, 145), Material = Enum.Material.Marble, Parent = model })
+	newPart({ Size = V(2, 5, 2), Position = pos + V(0, 4.5, 0), Color = C(255, 200, 60), Material = Enum.Material.Metal, Parent = model })
+	newPart({ Shape = Enum.PartType.Ball, Size = V(2.4, 2.4, 2.4), Position = pos + V(0, 8, 0), Color = C(255, 200, 60), Material = Enum.Material.Metal, Parent = model })
+	return model
+end
+Builders.PontDeco = function(pos)
+	local model = Instance.new("Model")
+	model.Name = "PontDeco"
+	newPart({ Name = "Main", Size = V(12, 0.8, 3), Position = pos + V(0, 2.5, 0), Color = C(150, 110, 70), Material = Enum.Material.WoodPlanks, Parent = model })
+	newPart({ Size = V(1, 5, 1), Position = pos + V(-5, 2.5, 0), Color = C(130, 95, 60), Material = Enum.Material.Wood, Parent = model })
+	newPart({ Size = V(1, 5, 1), Position = pos + V(5, 2.5, 0), Color = C(130, 95, 60), Material = Enum.Material.Wood, Parent = model })
+	return model
+end
+Builders.Zoo = basicBuilder("Zoo", V(11, 2, 11), C(90, 140, 70), Enum.Material.Grass, V(10, 3, 10), C(120, 90, 60), Enum.Material.WoodPlanks)
+Builders.Aquarium = basicBuilder("Aquarium", V(10, 5, 10), C(60, 120, 180), Enum.Material.Glass, V(11, 1, 11), C(70, 90, 140), Enum.Material.Concrete)
+Builders.Cinema = basicBuilder("Cinema", V(10, 7, 10), C(90, 60, 120), Enum.Material.Concrete, V(11, 1.5, 11), C(50, 40, 70), Enum.Material.Slate)
+Builders.Bowling = basicBuilder("Bowling", V(11, 5, 8), C(120, 100, 80), Enum.Material.WoodPlanks, V(12, 1.2, 9), C(80, 60, 40), Enum.Material.Slate)
+Builders.Piscine = basicBuilder("Piscine", V(10, 1.5, 8), C(80, 170, 230), Enum.Material.Glass, V(10.5, 0.8, 8.5), C(230, 230, 240), Enum.Material.Marble)
+Builders.Bibliotheque = basicBuilder("Bibliotheque", V(9, 6, 9), C(190, 170, 130), Enum.Material.Brick, V(10, 1.2, 10), C(120, 90, 60), Enum.Material.Slate)
+Builders.FireStation2 = basicBuilder("FireStation2", V(10, 7, 9), C(200, 70, 50), Enum.Material.Concrete, V(11, 1.4, 10), C(150, 50, 40), Enum.Material.Slate)
+Builders.Cimetiere = basicBuilder("Cimetiere", V(10, 1, 10), C(100, 130, 95), Enum.Material.Grass, V(2, 3, 1), C(180, 180, 185), Enum.Material.Marble)
+Builders.Creche = basicBuilder("Creche", V(7, 4.5, 7), C(250, 210, 170), Enum.Material.WoodPlanks, V(8, 1.2, 8), C(230, 120, 120), Enum.Material.SmoothPlastic)
+Builders.Tribunal = basicBuilder("Tribunal", V(10, 8, 9), C(220, 215, 200), Enum.Material.Marble, V(11, 1.6, 10), C(120, 60, 50), Enum.Material.Slate)
+Builders.Prison = basicBuilder("Prison", V(10, 6, 10), C(120, 120, 125), Enum.Material.DiamondPlate, V(11, 1, 11), C(90, 90, 95), Enum.Material.Concrete)
+Builders.Mairie = basicBuilder("Mairie", V(11, 8, 10), C(235, 230, 215), Enum.Material.Marble, V(12, 2, 11), C(90, 110, 160), Enum.Material.Slate)
+Builders.MegaHopital = basicBuilder("MegaHopital", V(11, 12, 10), C(240, 240, 245), Enum.Material.Concrete, V(12, 1.2, 11), C(200, 60, 60), Enum.Material.SmoothPlastic)
+Builders.GratteCiel = basicBuilder("GratteCiel", V(9, 26, 9), C(110, 140, 180), Enum.Material.Glass, V(9.5, 1.5, 9.5), C(70, 90, 120), Enum.Material.Metal)
+Builders.TourObservation = basicBuilder("TourObservation", V(4, 20, 4), C(180, 180, 185), Enum.Material.Concrete, V(7, 2.5, 7), C(90, 200, 230), Enum.Material.Glass)
+Builders.AntenneRadio = basicBuilder("AntenneRadio", V(3, 16, 3), C(200, 70, 70), Enum.Material.Metal, V(1, 4, 1), C(220, 220, 220), Enum.Material.Metal)
+Builders.Satellite = basicBuilder("Satellite", V(6, 10, 6), C(200, 200, 210), Enum.Material.Metal, V(8, 1, 8), C(230, 230, 240), Enum.Material.Metal)
+Builders.UsineMissiles = basicBuilder("UsineMissiles", V(10, 6, 10), C(110, 115, 100), Enum.Material.DiamondPlate, V(11, 2, 11), C(70, 75, 65), Enum.Material.Metal)
+Builders.CentreCommandement = basicBuilder("CentreCommandement", V(11, 5, 10), C(80, 90, 110), Enum.Material.Concrete, V(12, 1.5, 11), C(50, 60, 80), Enum.Material.DiamondPlate)
+Builders.DepotMunitions = basicBuilder("DepotMunitions", V(9, 4, 9), C(140, 120, 60), Enum.Material.DiamondPlate, V(10, 1, 10), C(90, 80, 40), Enum.Material.Metal)
+Builders.Raffinerie = basicBuilder("Raffinerie", V(11, 8, 10), C(150, 140, 110), Enum.Material.Metal, V(3, 10, 3), C(190, 150, 80), Enum.Material.Metal)
+Builders.FermeSolaire = basicBuilder("FermeSolaire", V(11, 2.5, 10), C(50, 90, 180), Enum.Material.Glass, V(11, 0.4, 10), C(40, 70, 150), Enum.Material.Glass)
+Builders.Recyclage = basicBuilder("Recyclage", V(10, 5, 9), C(90, 160, 90), Enum.Material.Concrete, V(11, 1.2, 10), C(60, 120, 60), Enum.Material.Metal)
+Builders.Decharge = basicBuilder("Decharge", V(11, 2, 11), C(120, 110, 90), Enum.Material.Ground, V(3, 3, 3), C(150, 140, 110), Enum.Material.Slate)
+Builders.MarchePuces = basicBuilder("MarchePuces", V(10, 3, 10), C(210, 170, 110), Enum.Material.Fabric, V(11, 0.8, 11), C(180, 90, 60), Enum.Material.Fabric)
+Builders.Serre = basicBuilder("Serre", V(9, 5, 8), C(120, 200, 140), Enum.Material.Glass, V(10, 1, 9), C(90, 160, 110), Enum.Material.Glass)
+Builders.Manege = basicBuilder("Manege", V(8, 6, 8), C(230, 130, 170), Enum.Material.SmoothPlastic, V(9, 1.5, 9), C(250, 100, 100), Enum.Material.Neon)
+Builders.Restaurant = basicBuilder("Restaurant", V(9, 6, 9), C(140, 60, 60), Enum.Material.Brick, V(10, 1.4, 10), C(60, 40, 40), Enum.Material.Slate)
+Builders.Kebab = basicBuilder("Kebab", V(5, 4, 5), C(230, 170, 90), Enum.Material.WoodPlanks, V(6, 1, 6), C(120, 80, 40), Enum.Material.Slate)
+Builders.Pizzeria = basicBuilder("Pizzeria", V(6, 4.5, 6), C(200, 90, 70), Enum.Material.Brick, V(7, 1.2, 7), C(150, 60, 50), Enum.Material.Slate)
+Builders.Boulangerie = basicBuilder("Boulangerie", V(6, 4, 6), C(220, 180, 120), Enum.Material.WoodPlanks, V(7, 1, 7), C(160, 110, 60), Enum.Material.Slate)
+Builders.MagasinMeubles = basicBuilder("MagasinMeubles", V(10, 5, 9), C(150, 110, 70), Enum.Material.WoodPlanks, V(11, 1.2, 10), C(100, 70, 40), Enum.Material.Slate)
+Builders.Imprimerie = basicBuilder("Imprimerie", V(9, 5, 9), C(140, 140, 145), Enum.Material.Concrete, V(10, 1.2, 10), C(90, 90, 95), Enum.Material.Metal)
+Builders.StudioTV = basicBuilder("StudioTV", V(11, 7, 10), C(70, 70, 80), Enum.Material.Concrete, V(12, 1.5, 11), C(150, 40, 40), Enum.Material.Neon)
+Builders.ParcAttractions = basicBuilder("ParcAttractions", V(12, 2, 12), C(100, 160, 90), Enum.Material.Grass, V(12, 6, 2), C(220, 60, 60), Enum.Material.Metal)
 
 local function placeBuilding(player, data, def, gx, gz, name)
 	local ground = data.origin + Vector3.new(gx * CELL, 0, gz * CELL)
@@ -3039,8 +3379,9 @@ AttackRequest.OnServerEvent:Connect(function(player, action, targetName)
 		if not specialBot and not specialData then return end
 
 		if action == "Missile" then
-			if (data.ammo or 0) < (Config.MissileAmmoCost or 5) then
-				notify(player, "Il te faut " .. (Config.MissileAmmoCost or 5) .. " munitions pour un missile !")
+			local missileAmmoCost = math.max(3, (Config.MissileAmmoCost or 5) - countActivated(player, data, "MissileFactory"))
+			if (data.ammo or 0) < missileAmmoCost then
+				notify(player, "Il te faut " .. missileAmmoCost .. " munitions pour un missile !")
 				return
 			end
 			local money = getStat(player, "Money")
@@ -3048,7 +3389,7 @@ AttackRequest.OnServerEvent:Connect(function(player, action, targetName)
 				notify(player, "Le missile coute " .. Config.MissilePrice .. "$ !")
 				return
 			end
-			data.ammo = data.ammo - (Config.MissileAmmoCost or 5)
+			data.ammo = data.ammo - missileAmmoCost
 			money.Value = money.Value - Config.MissilePrice
 			local shielded = false
 			if specialData and countActivated(specialTarget, specialData, "AntiMissile") > 0 then
@@ -3871,6 +4212,11 @@ task.spawn(function()
 							notify(player, "FAMINE ! Un soldat est parti (construis des Fermes !)")
 						end
 					end
+				end
+
+				local ammoProd = countActivatedSum(player, data, "AmmoProd")
+				if ammoProd > 0 then
+					data.ammo = (data.ammo or 0) + ammoProd * 2
 				end
 
 				local energyStat = getStat(player, "Energy")

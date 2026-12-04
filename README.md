@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v13
+# Mini City Wars (Roblox) — v14
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -9,6 +9,58 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 2. Ouvre **Roblox Studio**
 3. Menu **File > Open from File...** et selectionne `MiniCityWars.rbxlx`
 4. **F5** pour tester en solo, ou **File > Publish to Roblox** pour jouer a plusieurs
+
+## Nouveautes v13
+
+### Monnaie premium : gemmes
+- **Gemmes** : nouvelle monnaie rare, gagnee via les meteorites, le tresor hebdo, les tropees, la saison classee et la boutique
+- Affichee dans le HUD et dans tes leaderstats
+
+### Decoration vivante
+- **Citoyens NPC** qui marchent dans les rues de ta ville
+- **Voitures** qui circulent entre tes batiments
+- **Avions** qui traversent le ciel
+- **Oiseaux, arbres et fleurs** decoratifs
+
+### Personnalisation
+- **6 couleurs de ville** au choix (dans la boutique)
+- **5 skins de batiments** : Classique, Noel, Halloween, Futuriste, Or
+- **Cycle jour/nuit** : les fenetres s'allument la nuit !
+- **Camera libre** avec zoom jusqu'a 500, et **mode PHOTO** pour cacher l'interface
+
+### Competition
+- **8 trophees** avec fenetre dediee (TROPHEES)
+- **Palmares permanent** : Meilleur Attaquant, Meilleur Batisseur, Riche le Plus Rapide
+- **Saison classee mensuelle** avec remise a zero et recompenses
+- **Tournoi du vendredi 20h** (bracket automatique)
+- **Evenements saisonniers** : Halloween (octobre), Noel (decembre), Paques (avril)
+- **Meteorites** a collecter, **tresor hebdomadaire**, **code limite** V13BONUS
+- **Boutique** de cosmetiques (fenetre BOUTIQUE)
+
+## Nouveautes v14
+
+### 40 nouveaux batiments (101-140) !
+Ta ville passe de 36 a **76 batiments** constructibles :
+
+Culture & loisirs : Cascade artificielle, Zoo, Aquarium, Cinema, Bowling, Piscine municipale, Parc d'attractions (montagnes russes), Manege, Fontaine, Statue a ton effigie, Pont decoratif, Cimetiere
+
+Education & culture : Bibliotheque, Creche, Imprimerie (theme quetes), Studio de television
+
+Services publics : Caserne de pompiers 2, Tribunal, Prison, Mairie, Megahopital (+30 population), Gratte-ciel, Tour d'observation, Chateau d'eau
+
+Militaire : Antenne radio (moral armee +3%), Satellite de communication (recherche), Usine de missiles (-1 munition par missile !), Centre de commandement (+5% armee), Depot de munitions (production passive)
+
+Industrie & energie : Raffinerie de petrole, Ferme solaire, Recyclage, Decharge, Marche aux puces, Serre
+
+Commerces & restauration : Restaurant gastronomique, Kebab, Pizzeria, Boulangerie, Magasin de meubles
+
+### Correction de bug importante
+- **Parc, Hopital et Radar** (batiments de la V1) n'avaient JAMAIS pu etre construits : ils n'avaient aucun modele ! C'est repare, les 3 sont maintenant constructibles.
+
+Notes honnetes :
+- Tour d'observation : la mini-carte est deja disponible pour tous, la tour est donc surtout decorative et donne des revenus
+- Imprimerie : theme, pas d'acceleration reelle des quetes
+- Les "bonheur" des descriptions sont mappes sur revenus/population/moral de l'armee (pas de stat bonheur separee)
 
 ## Nouveautes v12 — TOUT ce qui etait en attente est la !
 

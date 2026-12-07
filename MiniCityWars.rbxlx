@@ -1717,6 +1717,18 @@ local function createPlot(player)
 		value.Parent = leaderstats
 	end
 
+	-- FIX v16.3 : une leaderstat pour CHAQUE unite de Config.UnitStats
+	-- (avant, Artillery/Submarine/Warship/General/Mercenary n'existaient jamais pour un nouveau joueur
+	-- et le client restait bloque sur WaitForChild("Artillery") -> UI jamais creee)
+	for unitName in pairs(Config.UnitStats) do
+		if not leaderstats:FindFirstChild(unitName) then
+			local value = Instance.new("IntValue")
+			value.Name = unitName
+			value.Value = 0
+			value.Parent = leaderstats
+		end
+	end
+
 	if saved then
 		for unitName in pairs(Config.UnitStats) do
 			if type(saved[unitName]) == "number" and saved[unitName] > 0 then
@@ -5659,7 +5671,7 @@ versionLabel.Size = UDim2.new(0, 120, 0, 16)
 versionLabel.Position = UDim2.new(1, -126, 1, -20)
 versionLabel.BackgroundTransparency = 0.5
 versionLabel.BackgroundColor3 = Color3.new(0, 0, 0)
-versionLabel.Text = "MiniCityWars v16.2"
+versionLabel.Text = "MiniCityWars v16.3"
 versionLabel.TextColor3 = Color3.fromRGB(160, 220, 255)
 versionLabel.TextSize = 11
 versionLabel.Font = Enum.Font.GothamBold

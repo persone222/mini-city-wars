@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v16.2
+# Mini City Wars (Roblox) — v16.3
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -36,6 +36,18 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 - **Evenements saisonniers** : Halloween (octobre), Noel (decembre), Paques (avril)
 - **Meteorites** a collecter, **tresor hebdomadaire**, **code limite** V13BONUS
 - **Boutique** de cosmetiques (fenetre BOUTIQUE)
+
+## Nouveautes v16.3 (fix bouton ACHETER + warning Artillery)
+
+Le jeu demarrait mais le clic sur ACHETER n'ouvrait rien :
+
+- **Cause** : le serveur ne creait pas de leaderstats pour Artillery, Submarine, Warship, General et Mercenary.
+  Le client restait bloque sur `WaitForChild("Artillery")` ligne 322, et TOUT ce qui etait cree apres
+  (fenetre TOUS LES BATIMENTS, boutons, boutique, admin...) n'existait jamais.
+- **Fix** : le serveur cree maintenant une leaderstat pour CHAQUE unite de `Config.UnitStats` (a 0 pour un nouveau joueur).
+- Le warning `Infinite yield possible on ... WaitForChild("Artillery")` a disparu.
+
+Badge en bas a droite : **v16.3**.
 
 ## Nouveautes v16.2 (correction du bug "ecran vide")
 

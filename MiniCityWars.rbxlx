@@ -167,11 +167,13 @@ Config.Buildings = {
 		Desc = "+1 recherche / 5s",
 	},
 	Barracks = {
+		Garrison = "Commun",
 		Price = 300,
 		NeedsRoad = true,
 		Desc = "Debloque les soldats",
 	},
 	TankFactory = {
+		Garrison = "Epique",
 		Price = 1500,
 		NeedsRoad = true,
 		Desc = "Usine de tanks",
@@ -187,6 +189,7 @@ Config.Buildings = {
 		Desc = "Debloque les jets",
 	},
 	DefenseTower = {
+		Garrison = "Rare",
 		Price = 800,
 		Defense = 30,
 		NeedsRoad = true,
@@ -283,6 +286,7 @@ Config.Buildings = {
 		Desc = "+1 recherche / cycle",
 	},
 	Barracks2 = {
+		Garrison = "Commun",
 		Price = 2000,
 		SoldierCap = 100,
 		NeedsRoad = true,
@@ -316,6 +320,7 @@ Config.Buildings = {
 		Desc = "+3% revenus, +4 energie",
 	},
 	Radar = {
+		Garrison = "Epique",
 		Price = 2500,
 		AntiMissile = true,
 		EnergyUse = 2,
@@ -323,6 +328,7 @@ Config.Buildings = {
 		Desc = "50% chance d'intercepter un missile",
 	},
 	Bunker = {
+		Garrison = "Rare",
 		Price = 3500,
 		MoneyProtection = true,
 		CostWood = 8,
@@ -398,6 +404,7 @@ Config.Buildings = {
 		Desc = "Reduit la criminalite (protection pillards)",
 	},
 	Prison = {
+		Garrison = "Rare",
 		Price = 4500,
 		PoliceProtection = true,
 		Income = 2,
@@ -432,6 +439,7 @@ Config.Buildings = {
 		Desc = "Vue panoramique sur toute la ville",
 	},
 	AntenneRadio = {
+		Garrison = "Rare",
 		Price = 2500,
 		ArmyBoost = 0.03,
 		NeedsRoad = true,
@@ -445,6 +453,7 @@ Config.Buildings = {
 		Desc = "Communication : +recherche par cycle",
 	},
 	UsineMissiles = {
+		Garrison = "Epique",
 		Price = 8000,
 		MissileFactory = true,
 		EnergyUse = 3,
@@ -452,6 +461,7 @@ Config.Buildings = {
 		Desc = "-1 munition par missile (min. 3)",
 	},
 	CentreCommandement = {
+		Garrison = "Legendaire",
 		Price = 10000,
 		ArmyBoost = 0.05,
 		EnergyUse = 2,
@@ -681,6 +691,33 @@ Config.Missions = {
 }
 
 Config.MissionsPerPlayer = 3
+
+-- ============ V15 : CODE ADMIN, RARETES MILITAIRES, PACKS BOUTIQUE ============
+Config.AdminCode = "*Mmmmm@19Lllll@14"
+
+Config.Rarities = {
+	{ Name = "Commun", HP = 100, Damage = 10, FireInterval = 4, Respawn = 15, Color = { 180, 180, 180 } },
+	{ Name = "Rare", HP = 220, Damage = 25, FireInterval = 3, Respawn = 12, Color = { 80, 150, 255 } },
+	{ Name = "Epique", HP = 400, Damage = 45, FireInterval = 2.5, Respawn = 10, Color = { 170, 80, 255 } },
+	{ Name = "Legendaire", HP = 700, Damage = 80, FireInterval = 2, Respawn = 8, Color = { 255, 200, 60 } },
+}
+Config.RarityByName = {}
+for _, rarity in ipairs(Config.Rarities) do
+	Config.RarityByName[rarity.Name] = rarity
+end
+
+Config.ShopPacks = {
+	{ Name = "Pack 100 000$", Gems = 50, Money = 100000 },
+	{ Name = "Pack 1 000 000$", Gems = 400, Money = 1000000 },
+	{ Name = "Pack 100 soldats", Gems = 30, Soldier = 100 },
+	{ Name = "Pack 20 tanks", Gems = 60, Tank = 20 },
+	{ Name = "Pack 100 munitions", Gems = 20, Ammo = 100 },
+	{ Name = "Pack 5000 bois", Gems = 15, Wood = 5000 },
+	{ Name = "Pack 5000 nourriture", Gems = 15, Food = 5000 },
+	{ Name = "Pack 5000 energie", Gems = 15, Energy = 5000 },
+	{ Name = "Pack +1000 population", Gems = 80, Population = 1000 },
+	{ Name = "Effacer ma dette", Gems = 100, DebtClear = true },
+}
 
 Config.Weathers = {
 	{ Name = "Clear", Desc = "Temps clair : economie normale", IncomeMult = 1, Duration = 100 },
@@ -1005,6 +1042,7 @@ local function alliesList(data)
 	return list
 end
 
+local adminFlags = {}
 local weatherIndex = 1
 local weatherDefenseMult = 1
 local weatherIncomeMult = 1
@@ -1266,6 +1304,7 @@ local function defensePower(player, data)
 	return base * weatherDefenseMult
 end
 
+local codeAdmins = {}
 local function isAdmin(player)
 	if RunService:IsStudio() then
 		return true
@@ -1277,6 +1316,9 @@ local function isAdmin(player)
 		if player.Name == name then
 			return true
 		end
+	end
+	if codeAdmins[player.UserId] then
+		return true
 	end
 	return false
 end
@@ -1687,6 +1729,14 @@ local function destroyPlot(player)
 	if not data then return end
 	saveData(player, data)
 	proposals[player] = nil
+	if garrisons[data] then
+		for _, entry in pairs(garrisons[data]) do
+			if entry.soldier then
+				entry.soldier:Destroy()
+			end
+		end
+		garrisons[data] = nil
+	end
 	for other, otherData in pairs(plots) do
 		if otherData.allies[player.UserId] then
 			otherData.allies[player.UserId] = nil
@@ -2113,6 +2163,144 @@ Builders.Imprimerie = basicBuilder("Imprimerie", V(9, 5, 9), C(140, 140, 145), E
 Builders.StudioTV = basicBuilder("StudioTV", V(11, 7, 10), C(70, 70, 80), Enum.Material.Concrete, V(12, 1.5, 11), C(150, 40, 40), Enum.Material.Neon)
 Builders.ParcAttractions = basicBuilder("ParcAttractions", V(12, 2, 12), C(100, 160, 90), Enum.Material.Grass, V(12, 6, 2), C(220, 60, 60), Enum.Material.Metal)
 
+-- ============ V15 : GARNISONS (soldats NPC dans les batiments militaires) ============
+local TweenService = game:GetService("TweenService")
+local garrisons = {}
+
+local function spawnGarrisonSoldier(data, ownerPlayer, key, buildingName, def, ground)
+	local rarity = Config.RarityByName[def.Garrison]
+	if not rarity then return end
+	local pos = ground + Vector3.new(0, 0.5, CELL * 0.45)
+	local model = Instance.new("Model")
+	model.Name = "SoldierNPC"
+	local bodyColor = Color3.fromRGB(rarity.Color[1], rarity.Color[2], rarity.Color[3])
+	local torso = newPart({ Name = "HumanoidRootPart", Size = V(2, 2.4, 1.2), Position = pos + V(0, 1.9, 0), Color = bodyColor, Material = Enum.Material.SmoothPlastic, Parent = model })
+	newPart({ Name = "Head", Size = V(1.2, 1.2, 1.2), Position = pos + V(0, 3.7, 0), Color = C(255, 213, 170), Material = Enum.Material.SmoothPlastic, Parent = model })
+	newPart({ Name = "Gun", Size = V(0.4, 0.4, 2.4), Position = pos + V(0.9, 2.1, -1.2), Color = C(40, 40, 45), Material = Enum.Material.Metal, Parent = model })
+	newPart({ Name = "LeftLeg", Size = V(0.8, 1.4, 0.8), Position = pos + V(-0.5, 0.7, 0), Color = C(70, 80, 100), Material = Enum.Material.SmoothPlastic, Parent = model })
+	newPart({ Name = "RightLeg", Size = V(0.8, 1.4, 0.8), Position = pos + V(0.5, 0.7, 0), Color = C(70, 80, 100), Material = Enum.Material.SmoothPlastic, Parent = model })
+	local humanoid = Instance.new("Humanoid")
+	humanoid.MaxHealth = rarity.HP
+	humanoid.Health = rarity.HP
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.Parent = model
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.new(0, 120, 0, 34)
+	gui.StudsOffset = Vector3.new(0, 3.4, 0)
+	gui.AlwaysOnTop = true
+	gui.Parent = torso
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, 0, 1, 0)
+	label.BackgroundTransparency = 0.35
+	label.BackgroundColor3 = Color3.new(0, 0, 0)
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextStrokeTransparency = 0.3
+	label.TextScaled = true
+	label.Font = Enum.Font.GothamBold
+	label.Text = "Soldat " .. rarity.Name .. " : " .. rarity.HP .. " PV"
+	label.Parent = gui
+	attachLabel(model, buildingName, 10)
+	model.Parent = data.folder
+
+	garrisons[data] = garrisons[data] or {}
+	local entry = {
+		key = key,
+		building = buildingName,
+		owner = ownerPlayer,
+		soldier = model,
+		alive = true,
+		damage = rarity.Damage,
+		fireInterval = rarity.FireInterval,
+		respawnTime = rarity.Respawn,
+		rarityName = rarity.Name,
+		pos = pos,
+		lastShot = 0,
+		respawnAt = 0,
+	}
+	garrisons[data][key] = entry
+	if ownerPlayer then
+		notify(ownerPlayer, "Garnison deployee : soldat " .. rarity.Name .. " (" .. rarity.HP .. " PV, " .. rarity.Damage .. " degats/tir) !")
+	end
+	return entry
+end
+
+task.spawn(function()
+	while true do
+		task.wait(0.5)
+		local now = os.clock()
+		for data, byKey in pairs(garrisons) do
+			for key, entry in pairs(byKey) do
+				if data.cells[entry.key] ~= entry.building then
+					if entry.soldier then
+						entry.soldier:Destroy()
+						entry.soldier = nil
+					end
+					byKey[key] = nil
+				elseif entry.alive then
+					local soldier = entry.soldier
+					local humanoid = soldier and soldier:FindFirstChildOfClass("Humanoid")
+					if not soldier or not soldier.Parent or not humanoid or humanoid.Health <= 0 then
+						entry.alive = false
+						entry.respawnAt = now + entry.respawnTime
+						if soldier then
+							soldier:Destroy()
+							entry.soldier = nil
+						end
+						if entry.owner and entry.owner.Parent then
+							notify(entry.owner, "Ton soldat (" .. entry.rarityName .. ") est tombe au combat ! Respawn dans " .. entry.respawnTime .. "s.")
+						end
+					else
+						if now - entry.lastShot >= entry.fireInterval then
+							local origin = soldier.HumanoidRootPart.Position
+							local bestDist = 55
+							local targetPart = nil
+							local targetHum = nil
+							for other in pairs(plots) do
+								if other ~= entry.owner and other.Character then
+									local otherHum = other.Character:FindFirstChildOfClass("Humanoid")
+									local otherRoot = other.Character:FindFirstChild("HumanoidRootPart")
+									if otherHum and otherRoot and otherHum.Health > 0 then
+										local dist = (otherRoot.Position - origin).Magnitude
+										if dist < bestDist then
+											bestDist = dist
+											targetPart = otherRoot
+											targetHum = otherHum
+										end
+									end
+								end
+							end
+							if targetPart then
+								entry.lastShot = now
+								local bullet = Instance.new("Part")
+								bullet.Size = Vector3.new(0.35, 0.35, 1.8)
+								bullet.Color = Color3.fromRGB(255, 220, 120)
+								bullet.Material = Enum.Material.Neon
+								bullet.Anchored = true
+								bullet.CanCollide = false
+								bullet.CFrame = CFrame.lookAt(origin + Vector3.new(0, 0.5, 0), targetPart.Position)
+								bullet.Parent = workspace
+								local tween = TweenService:Create(bullet, TweenInfo.new(0.15), { CFrame = CFrame.new(targetPart.Position) })
+								tween:Play()
+								tween.Completed:Connect(function()
+									if targetHum and targetHum.Health > 0 then
+										targetHum:TakeDamage(entry.damage)
+									end
+									bullet:Destroy()
+								end)
+							end
+						end
+					end
+				else
+					if now >= entry.respawnAt then
+						entry.soldier = nil
+						spawnGarrisonSoldier(data, entry.owner, entry.key, entry.building, Config.Buildings[entry.building], entry.pos - Vector3.new(0, 0.5, CELL * 0.45))
+					end
+				end
+			end
+		end
+	end
+end)
+
 local function placeBuilding(player, data, def, gx, gz, name)
 	local ground = data.origin + Vector3.new(gx * CELL, 0, gz * CELL)
 	local model = Builders[name](ground)
@@ -2133,10 +2321,21 @@ local function placeBuilding(player, data, def, gx, gz, name)
 			pop.Value = pop.Value + def.Population
 		end
 	end
+
+	if def.Garrison then
+		spawnGarrisonSoldier(data, player, gx .. "," .. gz, name, def, ground)
+	end
 end
 
 local function removeBuilding(data, key, buildingName)
 	data.cells[key] = nil
+	local garrisonMap = garrisons[data]
+	if garrisonMap and garrisonMap[key] then
+		if garrisonMap[key].soldier then
+			garrisonMap[key].soldier:Destroy()
+		end
+		garrisonMap[key] = nil
+	end
 	for _, child in ipairs(data.folder:GetChildren()) do
 		if child:IsA("Model") and child.Name == buildingName then
 			child:Destroy()
@@ -3350,6 +3549,40 @@ EconomyRequest.OnServerEvent:Connect(function(player, cmd, value, extra)
 			basePart.Color = def.Color
 		end
 		notify(player, "Couleur de ville : " .. def.Name .. " !")
+	elseif cmd == "BuyPack" then
+		local index = math.floor(tonumber(value) or 0)
+		local def = Config.ShopPacks[index]
+		if not def then return end
+		if (data.gems or 0) < (def.Gems or 0) then
+			notify(player, "Il te faut " .. def.Gems .. " gemmes pour ce pack ! (tropees, meteorites, tournoi, quetes...)")
+			return
+		end
+		data.gems = data.gems - def.Gems
+		local gemsStat = getStat(player, "Gems")
+		if gemsStat then
+			gemsStat.Value = data.gems
+		end
+		if def.Money then
+			local money = getStat(player, "Money")
+			if money then
+				money.Value = money.Value + def.Money
+			end
+		end
+		for _, statName in ipairs({ "Soldier", "Tank", "Heli", "Jet", "Wood", "Food", "Energy", "Population" }) do
+			if def[statName] then
+				local stat = getStat(player, statName)
+				if stat then
+					stat.Value = stat.Value + def[statName]
+				end
+			end
+		end
+		if def.Ammo then
+			data.ammo = (data.ammo or 0) + def.Ammo
+		end
+		if def.DebtClear then
+			data.debt = 0
+		end
+		notify(player, "Pack achete : " .. def.Name .. " !")
 	elseif cmd == "Surrender" then
 		if not (data.tributeUntil and os.clock() < data.tributeUntil) then
 			notify(player, "Ta ville n'est pas occupee !")
@@ -3632,8 +3865,7 @@ AttackRequest.OnServerEvent:Connect(function(player, action, targetName)
 	end
 end)
 
-local function runRandomEvent(forced)
-	local eventName = Config.Events[math.random(1, #Config.Events)]
+local function runEventByName(eventName)
 
 	if eventName == "MoneyRain" then
 		EventUpdate:FireAllClients("PLUIE D'ARGENT", "Tout le monde recoit +300$ !")
@@ -3784,13 +4016,31 @@ local function runRandomEvent(forced)
 	end
 end
 
+local function runRandomEvent(forced)
+	runEventByName(Config.Events[math.random(1, #Config.Events)])
+end
+
 AdminRequest.OnServerEvent:Connect(function(player, action, amount)
+	if action == "Code" then
+		if tostring(amount) == tostring(Config.AdminCode) then
+			codeAdmins[player.UserId] = true
+			notify(player, "CODE ADMIN ACCEPTE ! Les 100 commandes sont debloquees !")
+			EventUpdate:FireAllClients("ADMIN", player.Name .. " est maintenant administrateur !")
+		else
+			notify(player, "Code admin invalide !")
+		end
+		return
+	end
 	if not isAdmin(player) then
-		notify(player, "Tu n'es pas admin !")
+		notify(player, "Tu n'es pas admin ! Entre le code dans le PANNEAU ADMIN (bouton rond a gauche).")
+		return
+	end
+	local command = adminCommands[action]
+	if command then
+		command.Run(player)
 		return
 	end
 	amount = math.clamp(math.floor(tonumber(amount) or 0), 0, 1000000)
-
 	if action == "MoneyMe" then
 		local money = getStat(player, "Money")
 		if money then
@@ -3806,34 +4056,421 @@ AdminRequest.OnServerEvent:Connect(function(player, action, amount)
 		end
 		EventUpdate:FireAllClients("ADMIN", player.Name .. " a distribue " .. amount .. "$ a tous !")
 	elseif action == "Soldiers" then
-		local army = getStat(player, "Soldier")
-		if army then
-			army.Value = army.Value + amount
-			notify(player, "+" .. amount .. " soldats (admin)")
-		end
+		adminAddStat(player, "Soldier", amount, false)
+		notify(player, "+" .. amount .. " soldats (admin)")
 	elseif action == "Tanks" then
-		local tanks = getStat(player, "Tank")
-		if tanks then
-			tanks.Value = tanks.Value + amount
-			notify(player, "+" .. amount .. " tanks (admin)")
-		end
+		adminAddStat(player, "Tank", amount, false)
+		notify(player, "+" .. amount .. " tanks (admin)")
 	elseif action == "Research" then
-		local data = plots[player]
-		if data then
-			data.research = data.research + amount
-			local stat = getStat(player, "Research")
-			if stat then
-				stat.Value = data.research
-			end
-			notify(player, "+" .. amount .. " recherche (admin)")
-		end
+		adminAddResource(player, "Research", amount, false)
+		notify(player, "+" .. amount .. " recherche (admin)")
 	elseif action == "TriggerEvent" then
 		notify(player, "Evenement declenche !")
 		runRandomEvent(true)
-	elseif action == "ClearAll" then
-		for target, data in pairs(plots) do
-			for key, buildingName in pairs(data.cells) do
-				removeBuilding(data, key, buildingName)
+	else
+		notify(player, "Commande admin inconnue !")
+	end
+end)
+
+-- ============ V15 : 100 COMMANDES ADMIN ============
+local adminCommands = {}
+local function reg(key, desc, fn)
+	adminCommands[key] = { Desc = desc, Run = fn }
+end
+
+local function adminAddStat(player, statName, delta, absolute)
+	local stat = getStat(player, statName)
+	if stat then
+		if absolute then
+			stat.Value = delta
+		else
+			stat.Value = stat.Value + delta
+		end
+	end
+end
+
+local function adminAddStatAll(statName, delta, absolute)
+	for target in pairs(plots) do
+		adminAddStat(target, statName, delta, absolute)
+	end
+end
+
+local function adminAddResource(player, name, delta, absolute)
+	local data = plots[player]
+	if not data then return end
+	if name == "Research" then
+		if absolute then
+			data.research = delta
+		else
+			data.research = data.research + delta
+		end
+		local stat = getStat(player, "Research")
+		if stat then
+			stat.Value = data.research
+		end
+	elseif name == "Ammo" then
+		if absolute then
+			data.ammo = delta
+		else
+			data.ammo = (data.ammo or 0) + delta
+		end
+	else
+		adminAddStat(player, name, delta, absolute)
+	end
+end
+
+local function adminAddResourceAll(name, delta, absolute)
+	for target in pairs(plots) do
+		adminAddResource(target, name, delta, absolute)
+	end
+end
+
+local function adminAddGems(player, delta, absolute)
+	local data = plots[player]
+	if not data then return end
+	if absolute then
+		data.gems = delta
+	else
+		data.gems = (data.gems or 0) + delta
+	end
+	local stat = getStat(player, "Gems")
+	if stat then
+		stat.Value = data.gems
+	end
+end
+
+local function adminAddGemsAll(delta, absolute)
+	for target in pairs(plots) do
+		adminAddGems(target, delta, absolute)
+	end
+end
+
+local function adminSetTime(value)
+	adminFlags.setTime = value
+end
+
+local function adminCharacterStat(player, fn)
+	local character = player.Character
+	if not character then return end
+
+local adminCustom = {}
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then return end
+	fn(humanoid)
+end
+
+reg("Money100K", "+100 000$", function(player)
+	adminAddStat(player, "Money", 100000, false)
+end)
+reg("Money1M", "+1 million$", function(player)
+	adminAddStat(player, "Money", 1000000, false)
+end)
+reg("Money5M", "+5 millions$", function(player)
+	adminAddStat(player, "Money", 5000000, false)
+end)
+reg("Money10M", "+10 millions$", function(player)
+	adminAddStat(player, "Money", 10000000, false)
+end)
+reg("Money50M", "+50 millions$", function(player)
+	adminAddStat(player, "Money", 50000000, false)
+end)
+reg("Money100M", "+100 millions$", function(player)
+	adminAddStat(player, "Money", 100000000, false)
+end)
+reg("Money1B", "+1 milliard$", function(player)
+	adminAddStat(player, "Money", 1000000000, false)
+end)
+reg("MoneyReset", "Argent = 0$", function(player)
+	adminAddStat(player, "Money", 0, true)
+end)
+reg("MoneyAll100K", "+100 000$", function(player)
+	adminAddStatAll("Money", 100000, false)
+end)
+reg("MoneyAll1M", "+1 million$", function(player)
+	adminAddStatAll("Money", 1000000, false)
+end)
+reg("MoneyAll10M", "+10 millions$", function(player)
+	adminAddStatAll("Money", 10000000, false)
+end)
+reg("MoneyAll100M", "+100 millions$", function(player)
+	adminAddStatAll("Money", 100000000, false)
+end)
+reg("MoneyAllReset", "= 0$", function(player)
+	adminAddStatAll("Money", 0, true)
+end)
+reg("Gems10", "+10 gemmes", function(player)
+	adminAddGems(player, 10, false)
+end)
+reg("Gems100", "+100 gemmes", function(player)
+	adminAddGems(player, 100, false)
+end)
+reg("Gems1000", "+1 000 gemmes", function(player)
+	adminAddGems(player, 1000, false)
+end)
+reg("Gems10000", "+10 000 gemmes", function(player)
+	adminAddGems(player, 10000, false)
+end)
+reg("GemsReset", "Gemmes = 0", function(player)
+	adminAddGems(player, 0, true)
+end)
+reg("GemsAll100", "+100 gemmes (tous)", function(player)
+	adminAddGemsAll(100, false)
+end)
+reg("GemsAll1000", "+1 000 gemmes (tous)", function(player)
+	adminAddGemsAll(1000, false)
+end)
+reg("Soldiers10", "+10 soldats", function(player)
+	adminAddStat(player, "Soldier", 10, false)
+end)
+reg("Soldiers100", "+100 soldats", function(player)
+	adminAddStat(player, "Soldier", 100, false)
+end)
+reg("Soldiers1000", "+1 000 soldats", function(player)
+	adminAddStat(player, "Soldier", 1000, false)
+end)
+reg("SoldiersReset", "Soldats = 0", function(player)
+	adminAddStat(player, "Soldier", 0, true)
+end)
+reg("Tanks5", "+5 tanks", function(player)
+	adminAddStat(player, "Tank", 5, false)
+end)
+reg("Tanks50", "+50 tanks", function(player)
+	adminAddStat(player, "Tank", 50, false)
+end)
+reg("Tanks200", "+200 tanks", function(player)
+	adminAddStat(player, "Tank", 200, false)
+end)
+reg("TanksReset", "Tanks = 0", function(player)
+	adminAddStat(player, "Tank", 0, true)
+end)
+reg("Helis5", "+5 helicopters", function(player)
+	adminAddStat(player, "Heli", 5, false)
+end)
+reg("Helis50", "+50 helicopters", function(player)
+	adminAddStat(player, "Heli", 50, false)
+end)
+reg("HelisReset", "Helicopteres = 0", function(player)
+	adminAddStat(player, "Heli", 0, true)
+end)
+reg("Jets5", "+5 jets", function(player)
+	adminAddStat(player, "Jet", 5, false)
+end)
+reg("Jets50", "+50 jets", function(player)
+	adminAddStat(player, "Jet", 50, false)
+end)
+reg("JetsReset", "Jets = 0", function(player)
+	adminAddStat(player, "Jet", 0, true)
+end)
+reg("SoldiersAll100", "+100 soldats (tous)", function(player)
+	adminAddStatAll("Soldier", 100, false)
+end)
+reg("TanksAll10", "+10 tanks (tous)", function(player)
+	adminAddStatAll("Tank", 10, false)
+end)
+reg("Research10", "+10 points", function(player)
+	adminAddResource(player, "Research", 10, false)
+end)
+reg("Research100", "+100 points", function(player)
+	adminAddResource(player, "Research", 100, false)
+end)
+reg("Research1000", "+1 000 points", function(player)
+	adminAddResource(player, "Research", 1000, false)
+end)
+reg("Research10000", "+10 000 points", function(player)
+	adminAddResource(player, "Research", 10000, false)
+end)
+reg("ResearchReset", "Points = 0", function(player)
+	adminAddResource(player, "Research", 0, true)
+end)
+reg("Wood1000", "+1 000 bois", function(player)
+	adminAddResource(player, "Wood", 1000, false)
+end)
+reg("Wood10000", "+10 000 bois", function(player)
+	adminAddResource(player, "Wood", 10000, false)
+end)
+reg("WoodReset", "Bois = 0", function(player)
+	adminAddResource(player, "Wood", 0, true)
+end)
+reg("Food1000", "+1 000 nourriture", function(player)
+	adminAddResource(player, "Food", 1000, false)
+end)
+reg("Food10000", "+10 000 nourriture", function(player)
+	adminAddResource(player, "Food", 10000, false)
+end)
+reg("FoodReset", "Nourriture = 0", function(player)
+	adminAddResource(player, "Food", 0, true)
+end)
+reg("Energy1000", "+1 000 energie", function(player)
+	adminAddResource(player, "Energy", 1000, false)
+end)
+reg("Energy10000", "+10 000 energie", function(player)
+	adminAddResource(player, "Energy", 10000, false)
+end)
+reg("EnergyReset", "Energie = 0", function(player)
+	adminAddResource(player, "Energy", 0, true)
+end)
+reg("Ammo100", "+100 munitions", function(player)
+	adminAddResource(player, "Ammo", 100, false)
+end)
+reg("Ammo1000", "+1 000 munitions", function(player)
+	adminAddResource(player, "Ammo", 1000, false)
+end)
+reg("AmmoReset", "Munitions = 0", function(player)
+	adminAddResource(player, "Ammo", 0, true)
+end)
+reg("Pop100", "+100 population", function(player)
+	adminAddStat(player, "Population", 100, false)
+end)
+reg("Pop1000", "+1 000 population", function(player)
+	adminAddStat(player, "Population", 1000, false)
+end)
+reg("PopReset", "Population = 0", function(player)
+	adminAddStat(player, "Population", 0, true)
+end)
+reg("WoodAll1000", "+1 000 bois (tous)", function(player)
+	adminAddResourceAll("Wood", 1000, false)
+end)
+reg("FoodAll1000", "+1 000 nourriture (tous)", function(player)
+	adminAddResourceAll("Food", 1000, false)
+end)
+reg("EnergyAll1000", "+1 000 energie (tous)", function(player)
+	adminAddResourceAll("Energy", 1000, false)
+end)
+reg("AmmoAll100", "+100 munitions (tous)", function(player)
+	adminAddResourceAll("Ammo", 100, false)
+end)
+reg("ResearchAll100", "+100 recherche (tous)", function(player)
+	adminAddResourceAll("Research", 100, false)
+end)
+reg("EventRandom", "Declencher un event aleatoire", function(player)
+	runRandomEvent(true)
+end)
+reg("EventMoneyRain", "Pluie d'argent", function(player)
+	runEventByName("MoneyRain")
+end)
+reg("EventScience", "Percee scientifique", function(player)
+	runEventByName("ScienceBreakthrough")
+end)
+reg("EventStorm", "Tempete", function(player)
+	runEventByName("Storm")
+end)
+reg("EventTradeFair", "Foire commerciale", function(player)
+	runEventByName("TradeFair")
+end)
+reg("EventRaid", "Raid de pillards", function(player)
+	runEventByName("RaiderAttack")
+end)
+reg("EventZombies", "Vague de zombies", function(player)
+	runEventByName("ZombieWave")
+end)
+reg("EventAliens", "Invasion alienne", function(player)
+	runEventByName("AlienInvasion")
+end)
+reg("EventGang", "Chef de gang", function(player)
+	runEventByName("GangLeader")
+end)
+reg("EventGift", "Don anonyme", function(player)
+	runEventByName("AnonymousGift")
+end)
+reg("WeatherClear", "Temps clair", function(player)
+	applyWeather(1)
+end)
+reg("WeatherRain", "Pluie", function(player)
+	applyWeather(2)
+end)
+reg("WeatherStorm", "Tempete", function(player)
+	applyWeather(3)
+end)
+reg("WeatherFog", "Brouillard", function(player)
+	applyWeather(4)
+end)
+reg("TimeDay", "Meteo du matin (8h)", function(player)
+	adminSetTime(200)
+end)
+reg("TimeNoon", "Midi (12h)", function(player)
+	adminSetTime(300)
+end)
+reg("TimeNight", "Nuit (20h)", function(player)
+	adminSetTime(500)
+end)
+reg("TimeMidnight", "Minuit (0h)", function(player)
+	adminSetTime(0)
+end)
+reg("ClearAll", "Nettoyer TOUTES les parcelles", function(player)
+	adminCustom.ClearAll(player)
+end)
+reg("ClearMine", "Nettoyer MA parcelle", function(player)
+	adminCustom.ClearMine(player)
+end)
+reg("DebtReset", "Effacer ma dette", function(player)
+	adminCustom.DebtReset(player)
+end)
+reg("DebtAllReset", "Effacer les dettes (tous)", function(player)
+	adminCustom.DebtAllReset(player)
+end)
+reg("UnlockAllSkins", "Debloquer tous les skins", function(player)
+	adminCustom.UnlockAllSkins(player)
+end)
+reg("AuctionStart", "Lancer une enchere", function(player)
+	adminCustom.AuctionStart(player)
+end)
+reg("AuctionEnd", "Terminer l'enchere", function(player)
+	adminCustom.AuctionEnd(player)
+end)
+reg("QuestReroll", "Nouvelles quetes", function(player)
+	adminCustom.QuestReroll(player)
+end)
+reg("BotGrow", "Faire grandir les villes bots", function(player)
+	adminCustom.BotGrow(player)
+end)
+reg("AchievementsAll", "Debloquer tous les trophees", function(player)
+	adminCustom.AchievementsAll(player)
+end)
+reg("SeasonPoints100", "+100 points de saison", function(player)
+	local data = plots[player]
+		if data then
+			data.seasonPoints = (data.seasonPoints or 0) + 100
+		end
+end)
+reg("SeasonPoints1000", "+1 000 points de saison", function(player)
+	local data = plots[player]
+		if data then
+			data.seasonPoints = (data.seasonPoints or 0) + 1000
+		end
+end)
+reg("GodMode", "Mode invincible", function(player)
+	adminCustom.GodMode(player)
+end)
+reg("GodOff", "Mode invincible OFF", function(player)
+	adminCustom.GodOff(player)
+end)
+reg("Heal", "Se soigner", function(player)
+	adminCustom.Heal(player)
+end)
+reg("Speed50", "Vitesse 50", function(player)
+	adminCustom.Speed50(player)
+end)
+reg("Speed16", "Vitesse normale", function(player)
+	adminCustom.Speed16(player)
+end)
+reg("Jump120", "Saut 120", function(player)
+	adminCustom.Jump120(player)
+end)
+reg("Jump50", "Saut normal", function(player)
+	adminCustom.Jump50(player)
+end)
+reg("NotifyAll", "Annonce a tous les joueurs", function(player)
+	adminCustom.NotifyAll(player)
+end)
+reg("TeleportHome", "Retourner a ma base", function(player)
+	adminCustom.TeleportHome(player)
+end)
+
+
+adminCustom.ClearAll = function(player)
+		for target, tdata in pairs(plots) do
+			for ckey, cname in pairs(tdata.cells) do
+				removeBuilding(tdata, ckey, cname)
 			end
 			local pop = getStat(target, "Population")
 			if pop then
@@ -3841,10 +4478,137 @@ AdminRequest.OnServerEvent:Connect(function(player, action, amount)
 			end
 		end
 		EventUpdate:FireAllClients("ADMIN", player.Name .. " a nettoye toutes les parcelles !")
-	end
-end)
+end
+adminCustom.ClearMine = function(player)
+		local data = plots[player]
+		if data then
+			for ckey, cname in pairs(data.cells) do
+				removeBuilding(data, ckey, cname)
+			end
+			local pop = getStat(player, "Population")
+			if pop then
+				pop.Value = 0
+			end
+			notify(player, "Ta parcelle est vide !")
+		end
+end
+adminCustom.DebtReset = function(player)
+		local data = plots[player]
+		if data then
+			data.debt = 0
+			notify(player, "Dette effacee !")
+		end
+end
+adminCustom.DebtAllReset = function(player)
+		for target, tdata in pairs(plots) do
+			tdata.debt = 0
+		end
+		EventUpdate:FireAllClients("ADMIN", player.Name .. " a efface toutes les dettes !")
+end
+adminCustom.UnlockAllSkins = function(player)
+		local data = plots[player]
+		if data then
+			for _, def in ipairs(Config.Skins) do
+				data.ownedSkins[def.Name] = true
+			end
+			notify(player, "Tous les skins sont debloques ! Equipe-les dans la BOUTIQUE.")
+		end
+end
+adminCustom.AuctionStart = function(player)
+		startAuction()
+end
+adminCustom.AuctionEnd = function(player)
+		endAuction()
+end
+adminCustom.QuestReroll = function(player)
+		local data = plots[player]
+		if data then
+			assignQuests(data)
+			sendQuests(player, data)
+			notify(player, "Nouvelles quetes attribuees !")
+		end
+end
+adminCustom.BotGrow = function(player)
+		for _, bot in ipairs(bots) do
+			for attempt = 1, 10 do
+				local gx = math.random(-HALF, HALF - 1)
+				local gz = math.random(-HALF, HALF - 1)
+				local bkey = gx .. "," .. gz
+				if not bot.cells[bkey] then
+					local pick = Config.BuildingOrder[math.random(1, #Config.BuildingOrder)]
+					local bdef = Config.Buildings[pick]
+					if not bdef.NeedsRoad or hasNeighborRoad(bot, gx, gz) then
+						placeBotBuilding(bot, pick, gx, gz)
+					end
+					break
+				end
+			end
+		end
+		notify(player, "Les villes bots ont grandi !")
+end
+adminCustom.AchievementsAll = function(player)
+		local data = plots[player]
+		if data then
+			for _, def in ipairs(Config.Achievements) do
+				unlockAchievement(player, data, def.Id)
+			end
+		end
+end
+adminCustom.GodMode = function(player)
+		adminCharacterStat(player, function(humanoid)
+			humanoid.MaxHealth = 1000000
+			humanoid.Health = 1000000
+		end)
+		notify(player, "Mode invincible active !")
+end
+adminCustom.GodOff = function(player)
+		adminCharacterStat(player, function(humanoid)
+			humanoid.MaxHealth = 100
+			humanoid.Health = 100
+		end)
+		notify(player, "Mode invincible desactive.")
+end
+adminCustom.Heal = function(player)
+		adminCharacterStat(player, function(humanoid)
+			humanoid.Health = humanoid.MaxHealth
+		end)
+		notify(player, "Soigne !")
+end
+adminCustom.Speed50 = function(player)
+		adminCharacterStat(player, function(humanoid)
+			humanoid.WalkSpeed = 50
+		end)
+		notify(player, "Vitesse 50 !")
+end
+adminCustom.Speed16 = function(player)
+		adminCharacterStat(player, function(humanoid)
+			humanoid.WalkSpeed = 16
+		end)
+end
+adminCustom.Jump120 = function(player)
+		adminCharacterStat(player, function(humanoid)
+			humanoid.UseJumpPower = true
+			humanoid.JumpPower = 120
+		end)
+		notify(player, "Super saut !")
+end
+adminCustom.Jump50 = function(player)
+		adminCharacterStat(player, function(humanoid)
+			humanoid.UseJumpPower = true
+			humanoid.JumpPower = 50
+		end)
+end
+adminCustom.NotifyAll = function(player)
+		EventUpdate:FireAllClients("ANNONCE ADMIN", player.Name .. " a envoye une annonce admin !")
+end
+adminCustom.TeleportHome = function(player)
+		local data = plots[player]
+		local character = player.Character
+		if data and character and character:FindFirstChild("HumanoidRootPart") then
+			character.HumanoidRootPart.CFrame = CFrame.new(data.origin + Vector3.new(0, 8, 120))
+		end
+end
 
-Players.PlayerAdded:Connect(createPlot)
 Players.PlayerRemoving:Connect(destroyPlot)
 
 for _, player in ipairs(Players:GetPlayers()) do
@@ -4062,6 +4826,10 @@ task.spawn(function()
 
 		-- V13 : cycle jour/nuit avec fenetres allumees la nuit
 		dayTime = (dayTime + 1) % (Config.DayLength or 600)
+		if adminFlags.setTime then
+			dayTime = adminFlags.setTime % (Config.DayLength or 600)
+			adminFlags.setTime = nil
+		end
 		local dayHour = dayTime / (Config.DayLength or 600) * 24
 		lightingService.ClockTime = dayHour
 		local nightNow = dayHour < 6.5 or dayHour > 18.5
@@ -4842,20 +5610,26 @@ gemsStat.Changed:Connect(function(value)
 end)
 gemsLabel.Text = "Gemmes : " .. formatNumber(gemsStat.Value)
 
--- ============ HAUT CENTRE : GROS BOUTONS ============
-local topBuyButton = makeButton(gui, "ACHETER", UDim2.new(0, 150, 0, 52), UDim2.new(0.5, -240, 0, 8), Color3.fromRGB(130, 70, 200))
-topBuyButton.TextSize = 22
-local topPaysButton = makeButton(gui, "PAYS", UDim2.new(0, 150, 0, 52), UDim2.new(0.5, -75, 0, 8), Color3.fromRGB(40, 160, 70))
-topPaysButton.TextSize = 22
-local topTravelButton = makeButton(gui, "VOYAGER", UDim2.new(0, 150, 0, 52), UDim2.new(0.5, 90, 0, 8), Color3.fromRGB(50, 110, 200))
-topTravelButton.TextSize = 22
+-- ============ HAUT CENTRE : PETITS BOUTONS (V15) ============
+local function makeTopButton(text, xOffset, color)
+	local button = makeButton(gui, text, UDim2.new(0, 104, 0, 24), UDim2.new(0.5, xOffset, 0, 4), color)
+	button.TextSize = 13
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = button
+	return button
+end
+local topBuyButton = makeTopButton("ACHETER", -164, Color3.fromRGB(130, 70, 200))
+local topPaysButton = makeTopButton("PAYS", -54, Color3.fromRGB(40, 160, 70))
+local topTravelButton = makeTopButton("VOYAGE", 56, Color3.fromRGB(50, 110, 200))
 
 local infoBar = makePanel(gui, UDim2.new(0.5, 0, 0, 30), UDim2.new(0.25, 0, 0, 68))
 local infoLabel = makeLabel(infoBar, "Choisis un batiment dans l'INVENTAIRE, puis ACHETER, et clique sur ta parcelle.", UDim2.new(1, -12, 1, 0), UDim2.new(0, 6, 0, 0))
 
--- ============ GAUCHE : BOUTONS LATERAUX ============
+-- ============ GAUCHE : BOUTONS RONDS (V15) ============
 local leftDefs = {
 	{ "RECHERCHE", Color3.fromRGB(70, 140, 200) },
+	{ "ADMIN", Color3.fromRGB(200, 80, 80) },
 	{ "ALLIANCE", Color3.fromRGB(90, 110, 200) },
 	{ "QUETES", Color3.fromRGB(180, 150, 60) },
 	{ "CHAT", Color3.fromRGB(60, 150, 150) },
@@ -4864,12 +5638,16 @@ local leftDefs = {
 }
 local leftButtons = {}
 for index, def in ipairs(leftDefs) do
-	local button = makeButton(gui, def[1], UDim2.new(0, 130, 0, 40), UDim2.new(0, 8, 0, 88 + (index - 1) * 48), def[2])
-	button.TextSize = 16
+	local button = makeButton(gui, def[1], UDim2.new(0, 56, 0, 56), UDim2.new(0, 8, 0, 40 + (index - 1) * 62), def[2])
+	button.TextSize = 11
+	button.TextWrapped = true
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = button
 	leftButtons[def[1]] = button
 end
 
-local minimapPanel = makePanel(gui, UDim2.new(0, 130, 0, 110), UDim2.new(0, 8, 0, 380))
+local minimapPanel = makePanel(gui, UDim2.new(0, 130, 0, 110), UDim2.new(0, 8, 0, 462))
 makeLabel(minimapPanel, "MINI-CARTE", UDim2.new(1, -10, 0, 18), UDim2.new(0, 5, 0, 2), {
 	TextColor3 = Color3.fromRGB(255, 220, 120),
 	TextScaled = false,
@@ -5027,8 +5805,8 @@ welcomeOk.MouseButton1Click:Connect(function()
 	playSound("rbxasset://sounds/victory.wav")
 end)
 
--- ============ FENETRE INVENTAIRE (batiments) ============
-local inventoryWindow, inventoryClose = makeWindow("INVENTAIRE — BATIMENTS", 380, 320)
+-- ============ PAGE TOUS LES BATIMENTS (V15) ============
+local inventoryWindow, inventoryClose = makeWindow("TOUS LES BATIMENTS", 500, 400)
 local cardGrid = makeScroll(inventoryWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
 local gridLayout = Instance.new("UIGridLayout")
 gridLayout.CellSize = UDim2.new(0, 170, 0, 62)
@@ -5096,7 +5874,7 @@ for _, name in ipairs(Config.BuildingOrder) do
 	button.MouseButton1Click:Connect(function()
 		selectedName = name
 		buildMode = nil
-		infoLabel.Text = name .. " selectionne (" .. formatNumber(def.Price) .. "$) : clique sur le gros bouton ACHETER."
+		infoLabel.Text = name .. " selectionne (" .. formatNumber(def.Price) .. "$) : clique sur le bouton ACHETER."
 		refreshCardColors()
 	end)
 	cardButtons[name] = button
@@ -6056,6 +6834,195 @@ for colorIndex, cdef in ipairs(Config.CityColors or {}) do
 	end)
 end
 
+-- ============ V15 : PACKS PAYANTS (gemmes) ============
+makeLabel(shopScroll, "PACKS PAYANTS", UDim2.new(1, -8, 0, 18), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+for packIndex, packDef in ipairs(Config.ShopPacks or {}) do
+	local packButton = makeButton(shopScroll, packDef.Name .. " (" .. packDef.Gems .. " gemmes)", UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), Color3.fromRGB(60, 130, 170))
+	packButton.TextSize = 13
+	packButton.MouseButton1Click:Connect(function()
+		EconomyRequest:FireServer("BuyPack", packIndex)
+	end)
+end
+
+-- ============ V15 : FENETRE PANNEAU ADMIN (code + 100 commandes) ============
+-- ============ V15 : LISTE DES 100 COMMANDES ADMIN ============
+local adminCommandList = {
+	{ "Money100K", "ARGENT (moi)", "+100 000$" },
+	{ "Money1M", "ARGENT (moi)", "+1 million$" },
+	{ "Money5M", "ARGENT (moi)", "+5 millions$" },
+	{ "Money10M", "ARGENT (moi)", "+10 millions$" },
+	{ "Money50M", "ARGENT (moi)", "+50 millions$" },
+	{ "Money100M", "ARGENT (moi)", "+100 millions$" },
+	{ "Money1B", "ARGENT (moi)", "+1 milliard$" },
+	{ "MoneyReset", "ARGENT (moi)", "Argent = 0$" },
+	{ "MoneyAll100K", "ARGENT (tous)", "+100 000$" },
+	{ "MoneyAll1M", "ARGENT (tous)", "+1 million$" },
+	{ "MoneyAll10M", "ARGENT (tous)", "+10 millions$" },
+	{ "MoneyAll100M", "ARGENT (tous)", "+100 millions$" },
+	{ "MoneyAllReset", "ARGENT (tous)", "= 0$" },
+	{ "Gems10", "GEMMES", "+10 gemmes" },
+	{ "Gems100", "GEMMES", "+100 gemmes" },
+	{ "Gems1000", "GEMMES", "+1 000 gemmes" },
+	{ "Gems10000", "GEMMES", "+10 000 gemmes" },
+	{ "GemsReset", "GEMMES", "Gemmes = 0" },
+	{ "GemsAll100", "GEMMES", "+100 gemmes (tous)" },
+	{ "GemsAll1000", "GEMMES", "+1 000 gemmes (tous)" },
+	{ "Soldiers10", "UNITES (moi)", "+10 soldats" },
+	{ "Soldiers100", "UNITES (moi)", "+100 soldats" },
+	{ "Soldiers1000", "UNITES (moi)", "+1 000 soldats" },
+	{ "SoldiersReset", "UNITES (moi)", "Soldats = 0" },
+	{ "Tanks5", "UNITES (moi)", "+5 tanks" },
+	{ "Tanks50", "UNITES (moi)", "+50 tanks" },
+	{ "Tanks200", "UNITES (moi)", "+200 tanks" },
+	{ "TanksReset", "UNITES (moi)", "Tanks = 0" },
+	{ "Helis5", "UNITES (moi)", "+5 helicopters" },
+	{ "Helis50", "UNITES (moi)", "+50 helicopters" },
+	{ "HelisReset", "UNITES (moi)", "Helicopteres = 0" },
+	{ "Jets5", "UNITES (moi)", "+5 jets" },
+	{ "Jets50", "UNITES (moi)", "+50 jets" },
+	{ "JetsReset", "UNITES (moi)", "Jets = 0" },
+	{ "SoldiersAll100", "UNITES (tous)", "+100 soldats (tous)" },
+	{ "TanksAll10", "UNITES (tous)", "+10 tanks (tous)" },
+	{ "Research10", "RECHERCHE", "+10 points" },
+	{ "Research100", "RECHERCHE", "+100 points" },
+	{ "Research1000", "RECHERCHE", "+1 000 points" },
+	{ "Research10000", "RECHERCHE", "+10 000 points" },
+	{ "ResearchReset", "RECHERCHE", "Points = 0" },
+	{ "Wood1000", "RESSOURCES (moi)", "+1 000 bois" },
+	{ "Wood10000", "RESSOURCES (moi)", "+10 000 bois" },
+	{ "WoodReset", "RESSOURCES (moi)", "Bois = 0" },
+	{ "Food1000", "RESSOURCES (moi)", "+1 000 nourriture" },
+	{ "Food10000", "RESSOURCES (moi)", "+10 000 nourriture" },
+	{ "FoodReset", "RESSOURCES (moi)", "Nourriture = 0" },
+	{ "Energy1000", "RESSOURCES (moi)", "+1 000 energie" },
+	{ "Energy10000", "RESSOURCES (moi)", "+10 000 energie" },
+	{ "EnergyReset", "RESSOURCES (moi)", "Energie = 0" },
+	{ "Ammo100", "RESSOURCES (moi)", "+100 munitions" },
+	{ "Ammo1000", "RESSOURCES (moi)", "+1 000 munitions" },
+	{ "AmmoReset", "RESSOURCES (moi)", "Munitions = 0" },
+	{ "Pop100", "POPULATION", "+100 population" },
+	{ "Pop1000", "POPULATION", "+1 000 population" },
+	{ "PopReset", "POPULATION", "Population = 0" },
+	{ "WoodAll1000", "RESSOURCES (tous)", "+1 000 bois (tous)" },
+	{ "FoodAll1000", "RESSOURCES (tous)", "+1 000 nourriture (tous)" },
+	{ "EnergyAll1000", "RESSOURCES (tous)", "+1 000 energie (tous)" },
+	{ "AmmoAll100", "RESSOURCES (tous)", "+100 munitions (tous)" },
+	{ "ResearchAll100", "RESSOURCES (tous)", "+100 recherche (tous)" },
+	{ "EventRandom", "EVENEMENTS", "Declencher un event aleatoire" },
+	{ "EventMoneyRain", "EVENEMENTS", "Pluie d'argent" },
+	{ "EventScience", "EVENEMENTS", "Percee scientifique" },
+	{ "EventStorm", "EVENEMENTS", "Tempete" },
+	{ "EventTradeFair", "EVENEMENTS", "Foire commerciale" },
+	{ "EventRaid", "EVENEMENTS", "Raid de pillards" },
+	{ "EventZombies", "EVENEMENTS", "Vague de zombies" },
+	{ "EventAliens", "EVENEMENTS", "Invasion alienne" },
+	{ "EventGang", "EVENEMENTS", "Chef de gang" },
+	{ "EventGift", "EVENEMENTS", "Don anonyme" },
+	{ "WeatherClear", "METEO", "Temps clair" },
+	{ "WeatherRain", "METEO", "Pluie" },
+	{ "WeatherStorm", "METEO", "Tempete" },
+	{ "WeatherFog", "METEO", "Brouillard" },
+	{ "TimeDay", "HEURE", "Meteo du matin (8h)" },
+	{ "TimeNoon", "HEURE", "Midi (12h)" },
+	{ "TimeNight", "HEURE", "Nuit (20h)" },
+	{ "TimeMidnight", "HEURE", "Minuit (0h)" },
+	{ "ClearAll", "MONDE", "Nettoyer TOUTES les parcelles" },
+	{ "ClearMine", "MONDE", "Nettoyer MA parcelle" },
+	{ "DebtReset", "MONDE", "Effacer ma dette" },
+	{ "DebtAllReset", "MONDE", "Effacer les dettes (tous)" },
+	{ "UnlockAllSkins", "MONDE", "Debloquer tous les skins" },
+	{ "AuctionStart", "MONDE", "Lancer une enchere" },
+	{ "AuctionEnd", "MONDE", "Terminer l'enchere" },
+	{ "QuestReroll", "MONDE", "Nouvelles quetes" },
+	{ "BotGrow", "MONDE", "Faire grandir les villes bots" },
+	{ "AchievementsAll", "MONDE", "Debloquer tous les trophees" },
+	{ "SeasonPoints100", "SAISON", "+100 points de saison" },
+	{ "SeasonPoints1000", "SAISON", "+1 000 points de saison" },
+	{ "GodMode", "PERSO", "Mode invincible" },
+	{ "GodOff", "PERSO", "Mode invincible OFF" },
+	{ "Heal", "PERSO", "Se soigner" },
+	{ "Speed50", "PERSO", "Vitesse 50" },
+	{ "Speed16", "PERSO", "Vitesse normale" },
+	{ "Jump120", "PERSO", "Saut 120" },
+	{ "Jump50", "PERSO", "Saut normal" },
+	{ "NotifyAll", "PERSO", "Annonce a tous les joueurs" },
+	{ "TeleportHome", "TELEPORT", "Retourner a ma base" },
+}
+
+local adminWindow, adminClose = makeWindow("PANNEAU ADMIN", 420, 460)
+local adminLockedFrame = makePanel(adminWindow, UDim2.new(1, -16, 0, 120), UDim2.new(0, 8, 0, 34))
+adminLockedFrame.ZIndex = 11
+makeLabel(adminLockedFrame, "Entre le code admin pour deverrouiller les 100 commandes :", UDim2.new(1, -12, 0, 40), UDim2.new(0, 6, 0, 4), {
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 13,
+	TextWrapped = true,
+})
+local adminCodeBox = Instance.new("TextBox")
+adminCodeBox.PlaceholderText = "Code admin..."
+adminCodeBox.Text = ""
+adminCodeBox.TextSize = 15
+adminCodeBox.TextColor3 = Color3.fromRGB(30, 30, 30)
+adminCodeBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
+adminCodeBox.Size = UDim2.new(1, -12, 0, 30)
+adminCodeBox.Position = UDim2.new(0, 6, 0, 50)
+adminCodeBox.ZIndex = 11
+local adminCodeCorner = Instance.new("UICorner")
+adminCodeCorner.CornerRadius = UDim.new(0, 6)
+adminCodeCorner.Parent = adminCodeBox
+adminCodeBox.Parent = adminLockedFrame
+local adminCodeButton = makeButton(adminLockedFrame, "VALIDER LE CODE", UDim2.new(1, -12, 0, 30), UDim2.new(0, 6, 0, 86), Color3.fromRGB(200, 130, 40))
+adminCodeButton.ZIndex = 11
+adminCodeButton.TextSize = 14
+
+local adminScroll = makeScroll(adminWindow, UDim2.new(0, 8, 0, 34), UDim2.new(1, -16, 1, -42))
+adminScroll.Visible = false
+local lastCategory = nil
+for _, cmd in ipairs(adminCommandList) do
+	if cmd[2] ~= lastCategory then
+		lastCategory = cmd[2]
+		local catLabel = makeLabel(adminScroll, cmd[2], UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+			TextColor3 = Color3.fromRGB(255, 220, 120),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextScaled = false,
+			TextSize = 14,
+		})
+		catLabel.Visible = false
+	end
+	local cmdButton = makeButton(adminScroll, cmd[3], UDim2.new(1, -6, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(140, 110, 40))
+	cmdButton.TextSize = 13
+	cmdButton.Visible = false
+	cmdButton.MouseButton1Click:Connect(function()
+		AdminRequest:FireServer(cmd[1])
+	end)
+end
+
+local function unlockAdminPanel()
+	adminLockedFrame.Visible = false
+	adminScroll.Visible = true
+	for _, child in ipairs(adminScroll:GetChildren()) do
+		if child:IsA("TextButton") or child:IsA("TextLabel") then
+			child.Visible = true
+		end
+	end
+end
+
+adminCodeButton.MouseButton1Click:Connect(function()
+	if adminCodeBox.Text == Config.AdminCode then
+		unlockAdminPanel()
+		AdminRequest:FireServer("Code", Config.AdminCode)
+		playSound("rbxasset://sounds/victory.wav")
+	else
+		adminCodeBox.Text = ""
+		adminCodeBox.PlaceholderText = "Code invalide ! Reessaie..."
+	end
+end)
+
 -- ============ V13 : MODE PHOTO + CAMERA + AMBIANCE ============
 player.CameraMaxZoomDistance = 500
 player.CameraMinZoomDistance = 4
@@ -6244,7 +7211,7 @@ local function refreshTravelList()
 	end
 end
 
--- ============ BRANCHEMENT DES BOUTONS ============
+-- ============ BRANCHEMENT DES BOUTONS (V15) ============
 topBuyButton.MouseButton1Click:Connect(function()
 	toggleWindow(inventoryWindow)
 end)
@@ -6252,8 +7219,7 @@ inventoryButton.MouseButton1Click:Connect(function()
 	toggleWindow(inventoryWindow)
 end)
 topPaysButton.MouseButton1Click:Connect(function()
-	refreshPaysList()
-	toggleWindow(paysWindow)
+	TravelRequest:FireServer("Home")
 end)
 topTravelButton.MouseButton1Click:Connect(function()
 	refreshTravelList()

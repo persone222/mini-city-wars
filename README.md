@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v14
+# Mini City Wars (Roblox) — v15
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -36,6 +36,30 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 - **Evenements saisonniers** : Halloween (octobre), Noel (decembre), Paques (avril)
 - **Meteorites** a collecter, **tresor hebdomadaire**, **code limite** V13BONUS
 - **Boutique** de cosmetiques (fenetre BOUTIQUE)
+
+## Nouveautes v15
+
+### Nouvelle interface
+- **Petits boutons en haut de l'ecran** : ACHETER (ouvre la page de TOUS les batiments), PAYS (te teleporte directement devant ta base !), VOYAGE (liste des bases adverses ou te faire teleporter)
+- **Boutons ronds sur le cote gauche** : RECHERCHE (arbre de recherche), ADMIN, ALLIANCE, QUETES, CHAT, TROPHEES, BOUTIQUE
+
+### PANNEAU ADMIN avec code secret (100 commandes !)
+- Nouveau bouton rond **ADMIN** a gauche : ouvre une page avec une ligne pour entrer le code admin
+- Une fois le code accepte, tu debloques **100 commandes** classees par categorie : argent (jusqu'a +1 milliard$, pour toi ou tous), gemmes, unites (soldats/tanks/helicos/jets), recherche, ressources, population, evenements (10 events declenchables individuellement), meteo (4), heure du jour (4), monde (nettoyer parcelles, dettes, skins, encheres, quetes, trophees, faire grandir les bots), saison, perso (invincible, vitesse, super saut, teleportation)
+- Les vrais admins (proprietaire du jeu) y ont aussi acces directement
+
+### Garnisons : soldats NPC dans tes batiments militaires !
+- Chaque batiment militaire construit fait maintenant spawn un **soldat NPC** devant, avec un nom flottant et ses PV
+- Il **tire une balle** (projett neon anime) sur tout ennemi qui s'approche, avec des **degats selon la rarete** du batiment
+- S'il meurt, il **respawn** devant son batiment apres un temps de regeneration
+- Raretes : Commun (100 PV, 10 deg), Rare (220 PV, 25 deg), Epique (400 PV, 45 deg), Legendaire (700 PV, 80 deg)
+- Caserne et Caserne 2 = Commun | Tour de defense, Bunker, Prison, Antenne radio = Rare | Usine de tanks, Usine de missiles, Radar = Epique | **Centre de commandement = Legendaire**
+
+### Boutique : packs payants en gemmes
+- 10 nouveaux packs achetables avec des gemmes : argent, soldats, tanks, munitions, bois, nourriture, energie, population, effacer sa dette
+
+### Corrections
+- Nettoyage des garnisons quand un joueur quitte la partie
 
 ## Nouveautes v14
 

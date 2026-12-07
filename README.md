@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v15
+# Mini City Wars (Roblox) — v16
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -36,6 +36,30 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 - **Evenements saisonniers** : Halloween (octobre), Noel (decembre), Paques (avril)
 - **Meteorites** a collecter, **tresor hebdomadaire**, **code limite** V13BONUS
 - **Boutique** de cosmetiques (fenetre BOUTIQUE)
+
+## Nouveautes v16
+
+### CORRECTION MAJEURE : le jeu ne se lance plus bugge !
+- Le crash `attempt to call a nil value` au lancement (ligne 1103) est repare : la fonction basicBuilder etait utilisee avant d'etre definie, ce qui tuait tout le script serveur (d'ou le chargement infini des leaderstats). Tous les batiments V14/V15 sont de nouveau constructibles.
+
+### Soldats qui poursuivent les ennemis
+- Les soldats NPC ne restent plus sur place : ils **poursuivent** tout ennemi a moins de 110 studs (vitesse 12), tirent des 45 studs, et **retournent a leur poste** quand il n'y a plus d'ennemi (limite d'eloignement 150 studs)
+- Ils epargnent maintenant les **allies** de leur proprietaire !
+
+### Les bots defendent aussi leurs villes
+- Les villes neutres (Village tranquille, Cite marchande, Empire rouge, MEGACITE) ont leurs **propres garnisons** de soldats NPC dans leurs batiments militaires
+- Ces soldats poursuivent et tirent sur les joueurs qui s'approchent de leur ville
+
+### Guerre de garnisons
+- Quand tu attaques un joueur ou un bot, ses soldats se battent contre ton armee :
+  - Tu perds des soldats selon la puissance de ses garnisons
+  - Tes soldats blessent (et peuvent tuer) ses garnisons, qui respawnent apres
+  - La puissance des garnisons s'ajoute a la defense dans TOUS les combats (attaques, events, raids de bots)
+
+### Alliances officielles avec drapeau et couleur partagee
+- Dans la fenetre ALLIANCES, choisis maintenant une **couleur de drapeau** (6 couleurs : Rouge, Bleu, Vert, Violet, Or, Turquoise) avant de proposer l'alliance
+- Quand l'alliance est acceptee : un **drapeau plante aux DEUX bases** avec le nom de la couleur, annonce a tous les joueurs
+- Rompre l'alliance retire les drapeaux
 
 ## Nouveautes v15
 

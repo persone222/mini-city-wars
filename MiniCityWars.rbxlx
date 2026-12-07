@@ -706,6 +706,16 @@ for _, rarity in ipairs(Config.Rarities) do
 	Config.RarityByName[rarity.Name] = rarity
 end
 
+-- V16 : couleurs officielles de drapeau d'alliance
+Config.AllianceFlagColors = {
+	{ Name = "Rouge", Color = { 220, 60, 60 } },
+	{ Name = "Bleu", Color = { 60, 110, 220 } },
+	{ Name = "Vert", Color = { 60, 180, 80 } },
+	{ Name = "Violet", Color = { 150, 70, 210 } },
+	{ Name = "Or", Color = { 230, 180, 50 } },
+	{ Name = "Turquoise", Color = { 50, 190, 190 } },
+}
+
 Config.ShopPacks = {
 	{ Name = "Pack 100 000$", Gems = 50, Money = 100000 },
 	{ Name = "Pack 1 000 000$", Gems = 400, Money = 1000000 },
@@ -1043,6 +1053,7 @@ local function alliesList(data)
 end
 
 local adminFlags = {}
+local garrisons = {}
 local weatherIndex = 1
 local weatherDefenseMult = 1
 local weatherIncomeMult = 1
@@ -1296,12 +1307,39 @@ end
 local function defensePower(player, data)
 	local towers = countActivated(player, data, "Defense")
 	local pop = getStat(player, "Population")
-	local base = towers * (Config.Buildings.DefenseTower.Defense or 0) + armyPower(player, data) + (pop and pop.Value or 0) * 2
+	local base = towers * (Config.Buildings.DefenseTower.Defense or 0) + armyPower(player, data) + (pop and pop.Value or 0) * 2 + garrisonPower(data)
 	base = base * (1 + 0.05 * (data.upgrades.Fortification or 0))
 	if data.reinforceUntil and os.clock() < data.reinforceUntil then
 		base = base + 1000
 	end
 	return base * weatherDefenseMult
+end
+
+-- V16 : puissance des garnisons (soldats NPC vivants)
+local function garrisonCount(data)
+	local count = 0
+	local garrisonMap = garrisons[data]
+	if garrisonMap then
+		for _, entry in pairs(garrisonMap) do
+			if entry.alive and entry.soldier and entry.soldier.Parent then
+				count = count + 1
+			end
+		end
+	end
+	return count
+end
+
+local function garrisonPower(data)
+	local total = 0
+	local garrisonMap = garrisons[data]
+	if garrisonMap then
+		for _, entry in pairs(garrisonMap) do
+			if entry.alive and entry.soldier and entry.soldier.Parent then
+				total = total + 100 + (entry.damage or 0) * 10
+			end
+		end
+	end
+	return total
 end
 
 local codeAdmins = {}
@@ -1779,6 +1817,22 @@ local function V(x, y, z)
 	return Vector3.new(x, y, z)
 end
 
+local function basicBuilder(modelName, baseSize, wallColor, wallMaterial, roofSize, roofColor, roofMaterial)
+	return function(pos)
+		local model = Instance.new("Model")
+		model.Name = modelName
+		newPart({
+			Name = "Main", Size = baseSize, Position = pos + V(0, baseSize.Y / 2 + 0.2, 0),
+			Color = wallColor, Material = wallMaterial, Parent = model,
+		})
+		newPart({
+			Name = "Roof", Size = roofSize, Position = pos + V(0, baseSize.Y + 1, 0),
+			Color = roofColor, Material = roofMaterial, Parent = model,
+		})
+		return model
+	end
+end
+
 local Builders = {}
 
 Builders.Road = function(pos)
@@ -2165,7 +2219,6 @@ Builders.ParcAttractions = basicBuilder("ParcAttractions", V(12, 2, 12), C(100, 
 
 -- ============ V15 : GARNISONS (soldats NPC dans les batiments militaires) ============
 local TweenService = game:GetService("TweenService")
-local garrisons = {}
 
 local function spawnGarrisonSoldier(data, ownerPlayer, key, buildingName, def, ground)
 	local rarity = Config.RarityByName[def.Garrison]
@@ -2184,6 +2237,7 @@ local function spawnGarrisonSoldier(data, ownerPlayer, key, buildingName, def, g
 	humanoid.Health = rarity.HP
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	humanoid.Parent = model
+	model.PrimaryPart = torso
 	local gui = Instance.new("BillboardGui")
 	gui.Size = UDim2.new(0, 120, 0, 34)
 	gui.StudsOffset = Vector3.new(0, 3.4, 0)
@@ -2207,6 +2261,7 @@ local function spawnGarrisonSoldier(data, ownerPlayer, key, buildingName, def, g
 		key = key,
 		building = buildingName,
 		owner = ownerPlayer,
+		isBot = ownerPlayer == nil,
 		soldier = model,
 		alive = true,
 		damage = rarity.Damage,
@@ -2214,6 +2269,7 @@ local function spawnGarrisonSoldier(data, ownerPlayer, key, buildingName, def, g
 		respawnTime = rarity.Respawn,
 		rarityName = rarity.Name,
 		pos = pos,
+		home = Vector3.new(pos.X, ground.Y, pos.Z),
 		lastShot = 0,
 		respawnAt = 0,
 	}
@@ -2225,6 +2281,10 @@ local function spawnGarrisonSoldier(data, ownerPlayer, key, buildingName, def, g
 end
 
 task.spawn(function()
+	local SHOOT_RANGE = 45
+	local CHASE_RANGE = 110
+	local LEASH_RANGE = 150
+	local SPEED = 12
 	while true do
 		task.wait(0.5)
 		local now = os.clock()
@@ -2250,13 +2310,26 @@ task.spawn(function()
 							notify(entry.owner, "Ton soldat (" .. entry.rarityName .. ") est tombe au combat ! Respawn dans " .. entry.respawnTime .. "s.")
 						end
 					else
-						if now - entry.lastShot >= entry.fireInterval then
-							local origin = soldier.HumanoidRootPart.Position
-							local bestDist = 55
+						local rootPart = soldier:FindFirstChild("HumanoidRootPart")
+						if rootPart then
+							local origin = rootPart.Position
+							local flatOrigin = Vector3.new(origin.X, entry.home.Y, origin.Z)
+							local homeDist = (flatOrigin - entry.home).Magnitude
+							-- chercher l'ennemi le plus proche (les allies sont epargnes)
+							local bestDist = CHASE_RANGE
 							local targetPart = nil
 							local targetHum = nil
 							for other in pairs(plots) do
-								if other ~= entry.owner and other.Character then
+								local isEnemy = false
+								if entry.isBot then
+									isEnemy = true
+								elseif entry.owner and other ~= entry.owner then
+									local ownerData = plots[entry.owner]
+									if not (ownerData and ownerData.allies[other.UserId]) then
+										isEnemy = true
+									end
+								end
+								if isEnemy and other.Character then
 									local otherHum = other.Character:FindFirstChildOfClass("Humanoid")
 									local otherRoot = other.Character:FindFirstChild("HumanoidRootPart")
 									if otherHum and otherRoot and otherHum.Health > 0 then
@@ -2269,24 +2342,50 @@ task.spawn(function()
 									end
 								end
 							end
+							-- ne pas trop s'eloigner de son poste
+							if targetPart and homeDist > LEASH_RANGE then
+								targetPart = nil
+								targetHum = nil
+							end
 							if targetPart then
-								entry.lastShot = now
-								local bullet = Instance.new("Part")
-								bullet.Size = Vector3.new(0.35, 0.35, 1.8)
-								bullet.Color = Color3.fromRGB(255, 220, 120)
-								bullet.Material = Enum.Material.Neon
-								bullet.Anchored = true
-								bullet.CanCollide = false
-								bullet.CFrame = CFrame.lookAt(origin + Vector3.new(0, 0.5, 0), targetPart.Position)
-								bullet.Parent = workspace
-								local tween = TweenService:Create(bullet, TweenInfo.new(0.15), { CFrame = CFrame.new(targetPart.Position) })
-								tween:Play()
-								tween.Completed:Connect(function()
-									if targetHum and targetHum.Health > 0 then
-										targetHum:TakeDamage(entry.damage)
+								local flatTarget = Vector3.new(targetPart.X, entry.home.Y, targetPart.Z)
+								local flatDist = (flatTarget - flatOrigin).Magnitude
+								if flatDist > SHOOT_RANGE then
+									-- V16 : le soldat POURSUIT l'ennemi
+									local direction = (flatTarget - flatOrigin)
+									local step = math.min(direction.Magnitude, SPEED * 0.5)
+									if direction.Magnitude > 0.01 then
+										local newPos = flatOrigin + direction.Unit * step
+										local torsoTarget = newPos + Vector3.new(0, 1.9, 0)
+										soldier:PivotTo(CFrame.lookAt(torsoTarget, Vector3.new(flatTarget.X, torsoTarget.Y, flatTarget.Z)))
 									end
-									bullet:Destroy()
-								end)
+								elseif now - entry.lastShot >= entry.fireInterval then
+									entry.lastShot = now
+									local bullet = Instance.new("Part")
+									bullet.Size = Vector3.new(0.35, 0.35, 1.8)
+									bullet.Color = Color3.fromRGB(255, 220, 120)
+									bullet.Material = Enum.Material.Neon
+									bullet.Anchored = true
+									bullet.CanCollide = false
+									bullet.CFrame = CFrame.lookAt(origin + Vector3.new(0, 0.5, 0), targetPart.Position)
+									bullet.Parent = workspace
+									local tween = TweenService:Create(bullet, TweenInfo.new(0.15), { CFrame = CFrame.new(targetPart.Position) })
+									tween:Play()
+									tween.Completed:Connect(function()
+										if targetHum and targetHum.Health > 0 then
+											targetHum:TakeDamage(entry.damage)
+										end
+										bullet:Destroy()
+									end)
+								end
+							else
+								-- V16 : retour au poste quand plus d'ennemi
+								if homeDist > 2 then
+									local direction = (entry.home - flatOrigin)
+									local step = math.min(direction.Magnitude, SPEED * 0.5)
+									local newPos = flatOrigin + direction.Unit * step
+									soldier:PivotTo(CFrame.new(newPos + Vector3.new(0, 1.9, 0)))
+								end
 							end
 						end
 					end
@@ -2341,22 +2440,6 @@ local function removeBuilding(data, key, buildingName)
 			child:Destroy()
 			break
 		end
-	end
-end
-
-local function basicBuilder(modelName, baseSize, wallColor, wallMaterial, roofSize, roofColor, roofMaterial)
-	return function(pos)
-		local model = Instance.new("Model")
-		model.Name = modelName
-		newPart({
-			Name = "Main", Size = baseSize, Position = pos + V(0, baseSize.Y / 2 + 0.2, 0),
-			Color = wallColor, Material = wallMaterial, Parent = model,
-		})
-		newPart({
-			Name = "Roof", Size = roofSize, Position = pos + V(0, baseSize.Y + 1, 0),
-			Color = roofColor, Material = roofMaterial, Parent = model,
-		})
-		return model
 	end
 end
 
@@ -2486,6 +2569,10 @@ local function placeBotBuilding(bot, name, gx, gz)
 	attachLabel(model, name, def.Population and 14 or 10)
 	model.Parent = bot.folder
 	bot.cells[gx .. "," .. gz] = name
+	-- V16 : les bots ont aussi leurs garnisons
+	if def.Garrison then
+		spawnGarrisonSoldier(bot, nil, gx .. "," .. gz, name, def, ground)
+	end
 end
 
 local function botBuildingCount(bot)
@@ -2520,6 +2607,13 @@ local function destroyBotBuildings(bot, amount)
 					child:Destroy()
 					break
 				end
+			end
+			local garrisonMap = garrisons[bot]
+			if garrisonMap and garrisonMap[key] then
+				if garrisonMap[key].soldier then
+					garrisonMap[key].soldier:Destroy()
+				end
+				garrisonMap[key] = nil
 			end
 			removed = removed + 1
 		end
@@ -2816,7 +2910,43 @@ CodeRequest.OnServerEvent:Connect(function(player, code)
 	notify(player, "Code accepte : " .. table.concat(parts, ", ") .. " !")
 end)
 
-AllianceRequest.OnServerEvent:Connect(function(player, action, targetName)
+-- ============ V16 : ALLIANCES OFFICIELLES (drapeau + couleur partagee) ============
+local destroyAllianceFlag
+local function buildAllianceFlag(data, colorDef)
+	destroyAllianceFlag(data)
+	local flagPos = data.origin + Vector3.new(PLOT_WORLD * 0.5 - 4, 0, PLOT_WORLD * 0.5 - 4)
+	local flagColor = Color3.fromRGB(colorDef.Color[1], colorDef.Color[2], colorDef.Color[3])
+	local model = Instance.new("Model")
+	model.Name = "AllianceFlag"
+	newPart({ Name = "Main", Size = V(0.4, 11, 0.4), Position = flagPos + V(0, 5.5, 0), Color = C(120, 120, 125), Material = Enum.Material.Metal, Parent = model })
+	newPart({ Name = "Flag", Size = V(4.2, 2.6, 0.2), Position = flagPos + V(2.3, 9.2, 0), Color = flagColor, Material = Enum.Material.SmoothPlastic, Parent = model })
+	local gui = Instance.new("BillboardGui")
+	gui.Size = UDim2.new(0, 140, 0, 30)
+	gui.StudsOffset = Vector3.new(0, 3, 0)
+	gui.AlwaysOnTop = true
+	gui.Parent = model:FindFirstChild("Flag")
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, 0, 1, 0)
+	label.BackgroundTransparency = 0.4
+	label.BackgroundColor3 = Color3.new(0, 0, 0)
+	label.TextColor3 = flagColor
+	label.TextStrokeTransparency = 0.4
+	label.TextScaled = true
+	label.Font = Enum.Font.GothamBold
+	label.Text = "ALLIANCE : " .. string.upper(colorDef.Name)
+	label.Parent = gui
+	model.Parent = data.folder
+end
+
+destroyAllianceFlag = function(data)
+	for _, child in ipairs(data.folder:GetChildren()) do
+		if child:IsA("Model") and child.Name == "AllianceFlag" then
+			child:Destroy()
+		end
+	end
+end
+
+AllianceRequest.OnServerEvent:Connect(function(player, action, targetName, colorIndex)
 	local data = plots[player]
 	if not data then return end
 	if type(action) ~= "string" or type(targetName) ~= "string" then return end
@@ -2829,7 +2959,7 @@ AllianceRequest.OnServerEvent:Connect(function(player, action, targetName)
 			notify(player, "Vous etes deja allies !")
 			return
 		end
-		proposals[target] = { From = player, Name = player.Name }
+		proposals[target] = { From = player, Name = player.Name, ColorIndex = math.clamp(math.floor(tonumber(colorIndex) or 1), 1, #Config.AllianceFlagColors) }
 		AllianceUpdate:FireClient(target, "Proposal", player.Name)
 		notify(target, player.Name .. " te propose une alliance ! (panneau ALLIANCES)")
 		notify(player, "Proposition d'alliance envoyee a " .. targetName .. ".")
@@ -2842,10 +2972,18 @@ AllianceRequest.OnServerEvent:Connect(function(player, action, targetName)
 		proposals[player] = nil
 		data.allies[target.UserId] = target.Name
 		targetData.allies[player.UserId] = player.Name
-		AllianceUpdate:FireClient(player, "State", alliesList(data), nil)
-		AllianceUpdate:FireClient(target, "State", alliesList(targetData), nil)
-		notify(player, "Alliance formee avec " .. targetName .. " ! Vous ne pouvez plus vous attaquer.")
-		notify(target, "Alliance formee avec " .. player.Name .. " ! Vous ne pouvez plus vous attaquer.")
+		-- V16 : couleur officielle partagee + drapeaux plantes aux deux bases
+		local flagIndex = pending.ColorIndex or math.random(1, #Config.AllianceFlagColors)
+		local flagDef = Config.AllianceFlagColors[flagIndex] or Config.AllianceFlagColors[1]
+		data.flagColor = flagIndex
+		targetData.flagColor = flagIndex
+		buildAllianceFlag(data, flagDef)
+		buildAllianceFlag(targetData, flagDef)
+		AllianceUpdate:FireClient(player, "State", alliesList(data), nil, flagIndex)
+		AllianceUpdate:FireClient(target, "State", alliesList(targetData), nil, flagIndex)
+		EventUpdate:FireAllClients("ALLIANCE", player.Name .. " et " .. targetName .. " forment une alliance officielle ! Drapeau " .. flagDef.Name .. " plante aux deux bases !")
+		notify(player, "Alliance formee avec " .. targetName .. " ! Drapeau " .. flagDef.Name .. " plante devant vos bases.")
+		notify(target, "Alliance formee avec " .. player.Name .. " ! Drapeau " .. flagDef.Name .. " plante devant vos bases.")
 	elseif action == "Break" then
 		if not data.allies[target.UserId] then
 			notify(player, "Vous n'etes pas allies.")
@@ -2853,10 +2991,15 @@ AllianceRequest.OnServerEvent:Connect(function(player, action, targetName)
 		end
 		data.allies[target.UserId] = nil
 		targetData.allies[player.UserId] = nil
-		AllianceUpdate:FireClient(player, "State", alliesList(data), nil)
-		AllianceUpdate:FireClient(target, "State", alliesList(targetData), nil)
-		notify(player, "Alliance rompue avec " .. targetName .. ".")
-		notify(target, player.Name .. " a rompu votre alliance !")
+		-- V16 : les drapeaux sont retirés
+		data.flagColor = nil
+		targetData.flagColor = nil
+		destroyAllianceFlag(data)
+		destroyAllianceFlag(targetData)
+		AllianceUpdate:FireClient(player, "State", alliesList(data), nil, nil)
+		AllianceUpdate:FireClient(target, "State", alliesList(targetData), nil, nil)
+		notify(player, "Alliance rompue avec " .. targetName .. ". Les drapeaux sont retires.")
+		notify(target, player.Name .. " a rompu votre alliance ! Les drapeaux sont retires.")
 	end
 end)
 
@@ -3733,7 +3876,31 @@ AttackRequest.OnServerEvent:Connect(function(player, action, targetName)
 		end
 		data.ammo = data.ammo - ammoCost
 		local myPower = defensePower(player, data)
-		if myPower > botPower(attackedBot) then
+		-- V16 : les garnisons du bot defendent sa ville
+		local botGarrison = garrisonPower(attackedBot)
+		if botGarrison > 0 then
+			local attackerSoldiers = getStat(player, "Soldier")
+			if attackerSoldiers and attackerSoldiers.Value > 1 then
+				local losses = math.clamp(math.floor(botGarrison / 200), 0, attackerSoldiers.Value - 1)
+				if losses > 0 then
+					attackerSoldiers.Value = attackerSoldiers.Value - losses
+					notify(player, "Guerre de garnisons : " .. losses .. " soldats perdus face aux defenses de " .. attackedBot.def.Name .. " !")
+				end
+			end
+			local damageEach = math.max(20, myPower * 0.8 / math.max(1, garrisonCount(attackedBot)))
+			local botGarrisonMap = garrisons[attackedBot]
+			if botGarrisonMap then
+				for _, gEntry in pairs(botGarrisonMap) do
+					if gEntry.alive and gEntry.soldier then
+						local gHum = gEntry.soldier:FindFirstChildOfClass("Humanoid")
+						if gHum then
+							gHum:TakeDamage(damageEach)
+						end
+					end
+				end
+			end
+		end
+		if myPower > botPower(attackedBot) + botGarrison then
 			local reward = 200 + botBuildingCount(attackedBot) * 60 + (Config.WarTax or 500)
 			local money = getStat(player, "Money")
 			if money then
@@ -3778,6 +3945,37 @@ AttackRequest.OnServerEvent:Connect(function(player, action, targetName)
 	data.ammo = data.ammo - ammoCost
 
 	data.lastAttack = os.clock()
+
+	-- V16 : guerre de garnisons, les soldats du defenseur se battent contre ton armee
+	local defenderSoldiers = garrisonCount(targetData)
+	local defenderGarrison = garrisonPower(targetData)
+	if defenderSoldiers > 0 then
+		local attackerSoldiers = getStat(player, "Soldier")
+		local armyCount = attackerSoldiers and attackerSoldiers.Value or 0
+		local myPowerNow = armyPower(player, data)
+		if armyCount > 1 then
+			local losses = math.clamp(math.floor(defenderGarrison / 200), 0, armyCount - 1)
+			if losses > 0 then
+				attackerSoldiers.Value = armyCount - losses
+				notify(player, "Guerre de garnisons : " .. losses .. " soldats perdus face aux defenses de " .. targetName .. " !")
+			end
+			if target and target.Parent then
+				notify(target, "Tes garnisons ont affronte l'armee de " .. player.Name .. " : " .. losses .. " ennemis elimines !")
+			end
+		end
+		local damageEach = math.max(20, myPowerNow * 0.8 / defenderSoldiers)
+		local targetGarrisonMap = garrisons[targetData]
+		if targetGarrisonMap then
+			for _, gEntry in pairs(targetGarrisonMap) do
+				if gEntry.alive and gEntry.soldier then
+					local gHum = gEntry.soldier:FindFirstChildOfClass("Humanoid")
+					if gHum then
+						gHum:TakeDamage(damageEach)
+					end
+				end
+			end
+		end
+	end
 
 	local myPower = defensePower(player, data)
 	local theirPower = defensePower(target, targetData)
@@ -6474,14 +6672,47 @@ for _, upgradeName in ipairs(upgradeNames) do
 end
 
 -- ============ FENETRE ALLIANCE ============
-local allianceWindow, allianceClose = makeWindow("ALLIANCES", 300, 300)
-local allianceListFrame = makeScroll(allianceWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
+local allianceWindow, allianceClose = makeWindow("ALLIANCES", 300, 340)
+local allianceFlagLabel = makeLabel(allianceWindow, "Drapeau de l'alliance", UDim2.new(1, -16, 0, 20), UDim2.new(0, 8, 0, 28), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 13,
+})
+local selectedFlagColor = 1
+local refreshFlagColors
+local flagColorButtons = {}
+local flagRow = makePanel(allianceWindow, UDim2.new(1, -16, 0, 26), UDim2.new(0, 8, 0, 50))
+for flagIndex, flagDef in ipairs(Config.AllianceFlagColors or {}) do
+	local flagButton = makeButton(flagRow, "", UDim2.new(0, 24, 0, 24), UDim2.new(0, (flagIndex - 1) * 30, 0, 1), Color3.fromRGB(flagDef.Color[1], flagDef.Color[2], flagDef.Color[3]))
+	flagButton.TextSize = 10
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(1, 0)
+	corner.Parent = flagButton
+	flagColorButtons[flagIndex] = flagButton
+	flagButton.MouseButton1Click:Connect(function()
+		selectedFlagColor = flagIndex
+		refreshFlagColors()
+	end)
+end
+refreshFlagColors = function()
+	for index, button in pairs(flagColorButtons) do
+		if index == selectedFlagColor then
+			button.Text = "X"
+		else
+			button.Text = ""
+		end
+	end
+end
+refreshFlagColors()
+local allianceListFrame = makeScroll(allianceWindow, UDim2.new(0, 8, 0, 80), UDim2.new(1, -16, 1, -88))
 local allianceLayout = Instance.new("UIListLayout")
 allianceLayout.Padding = UDim.new(0, 6)
 allianceLayout.Parent = allianceListFrame
 
 local alliesByName = {}
 local proposalFrom = nil
+local allianceFlagColor = nil
 
 local function refreshAlliancePanel()
 	for _, child in ipairs(allianceListFrame:GetChildren()) do
@@ -6508,13 +6739,13 @@ local function refreshAlliancePanel()
 			local row = makeButton(allianceListFrame, text, UDim2.new(1, -6, 0, 28), UDim2.new(0, 0, 0, 0), color)
 			row.TextSize = 13
 			row.MouseButton1Click:Connect(function()
-				AllianceRequest:FireServer(action, other.Name)
+				AllianceRequest:FireServer(action, other.Name, selectedFlagColor)
 			end)
 		end
 	end
 end
 
-AllianceUpdate.OnClientEvent:Connect(function(kind, allyNames, fromName)
+AllianceUpdate.OnClientEvent:Connect(function(kind, allyNames, fromName, flagColorIndex)
 	if kind == "Proposal" then
 		proposalFrom = tostring(fromName)
 	elseif kind == "State" then
@@ -6524,6 +6755,15 @@ AllianceUpdate.OnClientEvent:Connect(function(kind, allyNames, fromName)
 		end
 		if alliesByName[proposalFrom] then
 			proposalFrom = nil
+		end
+		allianceFlagColor = flagColorIndex
+		if flagColorIndex and Config.AllianceFlagColors[flagColorIndex] then
+			local flagDef = Config.AllianceFlagColors[flagColorIndex]
+			allianceFlagLabel.Text = "Drapeau de l'alliance : " .. flagDef.Name
+			allianceFlagLabel.TextColor3 = Color3.fromRGB(flagDef.Color[1], flagDef.Color[2], flagDef.Color[3])
+		else
+			allianceFlagLabel.Text = "Drapeau de l'alliance (choisis une couleur)"
+			allianceFlagLabel.TextColor3 = Color3.fromRGB(255, 220, 120)
 		end
 	end
 	refreshAlliancePanel()

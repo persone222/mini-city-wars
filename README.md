@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v16
+# Mini City Wars (Roblox) — v16.2
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -36,6 +36,20 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 - **Evenements saisonniers** : Halloween (octobre), Noel (decembre), Paques (avril)
 - **Meteorites** a collecter, **tresor hebdomadaire**, **code limite** V13BONUS
 - **Boutique** de cosmetiques (fenetre BOUTIQUE)
+
+## Nouveautes v16.2 (correction du bug "ecran vide")
+
+Le badge s'affichait mais le reste restait vide : le script serveur mourait au chargement.
+Deux bugs trouves et corriges :
+
+1. **Connexion `Players.PlayerAdded` manquante** : les nouveaux joueurs n'avaient jamais de parcelle
+   ni de `leaderstats`, donc le client restait bloque sur `WaitForChild("leaderstats")` et l'ecran restait vide.
+   C'etait la vraie cause racine du probleme.
+2. **`adminCustom` declaree au mauvais endroit** (au milieu d'une fonction a cause d'un patch v15) :
+   la table n'existait pas au chargement -> `attempt to index a nil value (global 'adminCustom')` -> le serveur mourait.
+
+Le script serveur a ete teste avec un simulateur Lua (stubs Roblox) : il charge maintenant sans aucune erreur.
+Le badge en bas a droite affiche **v16.2** pour verifier que tu as bien la bonne version.
 
 ## Nouveautes v16
 

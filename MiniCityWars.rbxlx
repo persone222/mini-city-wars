@@ -4272,6 +4272,7 @@ end)
 
 -- ============ V15 : 100 COMMANDES ADMIN ============
 local adminCommands = {}
+local adminCustom = {}
 local function reg(key, desc, fn)
 	adminCommands[key] = { Desc = desc, Run = fn }
 end
@@ -4350,8 +4351,6 @@ end
 local function adminCharacterStat(player, fn)
 	local character = player.Character
 	if not character then return end
-
-local adminCustom = {}
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if not humanoid then return end
 	fn(humanoid)
@@ -4808,6 +4807,11 @@ adminCustom.TeleportHome = function(player)
 end
 
 Players.PlayerRemoving:Connect(destroyPlot)
+
+-- FIX v16.2 : connexion PlayerAdded manquante (les nouveaux joueurs n'avaient jamais de parcelle ni de leaderstats)
+Players.PlayerAdded:Connect(function(player)
+	createPlot(player)
+end)
 
 for _, player in ipairs(Players:GetPlayers()) do
 	createPlot(player)
@@ -5655,7 +5659,7 @@ versionLabel.Size = UDim2.new(0, 120, 0, 16)
 versionLabel.Position = UDim2.new(1, -126, 1, -20)
 versionLabel.BackgroundTransparency = 0.5
 versionLabel.BackgroundColor3 = Color3.new(0, 0, 0)
-versionLabel.Text = "MiniCityWars v16.1"
+versionLabel.Text = "MiniCityWars v16.2"
 versionLabel.TextColor3 = Color3.fromRGB(160, 220, 255)
 versionLabel.TextSize = 11
 versionLabel.Font = Enum.Font.GothamBold

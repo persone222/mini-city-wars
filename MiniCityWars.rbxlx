@@ -5649,6 +5649,18 @@ gui.Name = "MiniCityUI"
 gui.ResetOnSpawn = false
 gui.Parent = playerGui
 
+-- V16.1 : badge de version (pour verifier qu'on joue a la bonne version)
+local versionLabel = Instance.new("TextLabel")
+versionLabel.Size = UDim2.new(0, 120, 0, 16)
+versionLabel.Position = UDim2.new(1, -126, 1, -20)
+versionLabel.BackgroundTransparency = 0.5
+versionLabel.BackgroundColor3 = Color3.new(0, 0, 0)
+versionLabel.Text = "MiniCityWars v16.1"
+versionLabel.TextColor3 = Color3.fromRGB(160, 220, 255)
+versionLabel.TextSize = 11
+versionLabel.Font = Enum.Font.GothamBold
+versionLabel.Parent = gui
+
 local function makeLabel(parent, text, size, position, props)
 	local label = Instance.new("TextLabel")
 	label.Size = size

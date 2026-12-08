@@ -591,6 +591,24 @@ Config.Buildings = {
 		NeedsRoad = true,
 		Desc = "Publicite TV = gros revenus",
 	},
+	SiloMissile = {
+		Price = 25000,
+		EnergyUse = 4,
+		NeedsRoad = true,
+		Desc = "Silo : permet d'envoyer des missiles",
+	},
+	DefenseAA = {
+		Garrison = "Rare",
+		Price = 12000,
+		AntiMissile = true,
+		EnergyUse = 3,
+		NeedsRoad = true,
+		Desc = "Defense antiaerienne : intercepte les missiles",
+	},
+	Water = {
+		Price = 50,
+		Desc = "Plan d'eau decoratif",
+	},
 }
 
 Config.BuildingOrder = {
@@ -607,7 +625,10 @@ Config.BuildingOrder = {
 	"UsineMissiles", "CentreCommandement", "DepotMunitions", "Raffinerie", "FermeSolaire", "Recyclage",
 	"Decharge", "MarchePuces", "Serre", "ChateauEau", "Fontaine", "Statue",
 	"PontDeco", "ParcAttractions", "Manege", "Restaurant", "Kebab", "Pizzeria",
-	"Boulangerie", "MagasinMeubles", "Imprimerie", "StudioTV",
+	"Boulangerie", "MagasinMeubles", "Imprimerie", "StudioTV",	"SiloMissile",
+	"DefenseAA",
+	"Water",
+
 }
 
 Config.EnergyUseOverrides = nil
@@ -983,13 +1004,18 @@ return Config
 <string name="Name">FameUpdate</string>
 </Properties>
 </Item>
+<Item class="RemoteEvent" referent="RBX29">
+<Properties>
+<string name="Name">InventoryUpdate</string>
+</Properties>
 </Item>
 </Item>
-<Item class="ServerScriptService" referent="RBX29">
+</Item>
+<Item class="ServerScriptService" referent="RBX30">
 <Properties>
 <string name="Name">ServerScriptService</string>
 </Properties>
-<Item class="Script" referent="RBX30">
+<Item class="Script" referent="RBX31">
 <Properties>
 <string name="Name">GameManager</string>
 <ProtectedString name="Source"><![CDATA[
@@ -1023,6 +1049,7 @@ local QuestUpdate = Remotes:WaitForChild("QuestUpdate")
 local AuctionUpdate = Remotes:WaitForChild("AuctionUpdate")
 local AchievementsUpdate = Remotes:WaitForChild("AchievementsUpdate")
 local FameUpdate = Remotes:WaitForChild("FameUpdate")
+local InventoryUpdate = Remotes:WaitForChild("InventoryUpdate")
 
 local saveStore = nil
 pcall(function()
@@ -1233,6 +1260,28 @@ local function hasNeighborRoad(data, gx, gz)
 	return false
 end
 
+local function countPlacedBuildings(player, data, buildingName)
+	local count = 0
+	for key, name in pairs(data.cells) do
+		if name == buildingName then
+			count = count + 1
+		end
+	end
+	return count
+end
+
+local function sendInventory(player)
+	local data = plots[player]
+	if not data then return end
+	local inv = {}
+	for name, count in pairs(data.inventory or {}) do
+		if type(count) == "number" and count > 0 then
+			inv[name] = count
+		end
+	end
+	InventoryUpdate:FireClient(player, inv, countPlacedBuildings(player, data, "SiloMissile"), countPlacedBuildings(player, data, "DefenseAA"))
+end
+
 local function countActivated(player, data, statName)
 	local count = 0
 	for key, buildingName in pairs(data.cells) do
@@ -1396,6 +1445,7 @@ local function saveData(player, data)
 		OwnedSkins = {},
 		Achievements = {},
 		Stats = data.stats or {},
+		Inventory = data.inventory or {},
 	}
 	for skinName in pairs(data.ownedSkins or {}) do
 		table.insert(payload.OwnedSkins, skinName)
@@ -1548,6 +1598,7 @@ local function createPlot(player)
 		achievements = {},
 		stats = { Built = 0, AttackWins = 0, Earned = 0, FastRich = nil },
 		cityColor = nil,
+		inventory = {},
 		joinClock = os.clock(),
 	}
 	local pdata = plots[player]
@@ -1586,6 +1637,9 @@ local function createPlot(player)
 		end
 		if type(saved.Stats) == "table" then
 			pdata.stats = saved.Stats
+		end
+		if type(saved.Inventory) == "table" then
+			pdata.inventory = saved.Inventory
 		end
 	end
 	assignQuests(pdata)
@@ -2412,6 +2466,10 @@ task.spawn(function()
 	end
 end)
 
+Builders.SiloMissile = basicBuilder("SiloMissile", V(6, 12, 6), C(130, 130, 140), Enum.Material.Concrete, V(4, 3, 4), C(200, 60, 60), Enum.Material.Metal)
+Builders.DefenseAA = basicBuilder("DefenseAA", V(5, 8, 5), C(90, 110, 90), Enum.Material.Metal, V(7, 1, 7), C(60, 200, 90), Enum.Material.Neon)
+Builders.Water = basicBuilder("Water", V(11, 0.4, 11), C(60, 140, 220), Enum.Material.Glass, V(3, 1, 3), C(90, 170, 240), Enum.Material.Glass)
+
 local function placeBuilding(player, data, def, gx, gz, name)
 	local ground = data.origin + Vector3.new(gx * CELL, 0, gz * CELL)
 	local model = Builders[name](ground)
@@ -2729,26 +2787,31 @@ BuildRequest.OnServerEvent:Connect(function(player, name, gx, gz)
 		notify(player, "Le batiment doit toucher une route !")
 		return
 	end
-	if def.CostWood then
-		local wood = getStat(player, "Wood")
-		if not wood or wood.Value < def.CostWood then
-			notify(player, "Pas assez de bois (" .. def.CostWood .. " requis) ! Construis une Scierie.")
+	local fromInventory = (data.inventory or {})[name] and data.inventory[name] > 0
+	if not fromInventory then
+		if def.CostWood then
+			local wood = getStat(player, "Wood")
+			if not wood or wood.Value < def.CostWood then
+				notify(player, "Pas assez de bois (" .. def.CostWood .. " requis) ! Construis une Scierie.")
+				return
+			end
+		end
+		if money.Value < def.Price then
+			notify(player, "Pas assez d'argent (" .. def.Price .. "$).")
 			return
 		end
-	end
-	if money.Value < def.Price then
-		notify(player, "Pas assez d'argent (" .. def.Price .. "$).")
-		return
-	end
-
-	money.Value = money.Value - def.Price
-	if def.CostWood then
-		local wood = getStat(player, "Wood")
-		if wood then
-			wood.Value = wood.Value - def.CostWood
+		money.Value = money.Value - def.Price
+		if def.CostWood then
+			local wood = getStat(player, "Wood")
+			if wood then
+				wood.Value = wood.Value - def.CostWood
+			end
 		end
+	else
+		data.inventory[name] = data.inventory[name] - 1
 	end
 	placeBuilding(player, data, def, gx, gz, name)
+	sendInventory(player)
 	progressQuest(player, data, "Build", 1)
 	if name ~= "Road" then
 		data.stats.Built = (data.stats.Built or 0) + 1
@@ -3230,6 +3293,36 @@ EconomyRequest.OnServerEvent:Connect(function(player, cmd, value, extra)
 		data.debt = data.debt - amount
 		money.Value = money.Value - amount
 		notify(player, "Rembourse " .. amount .. "$ (reste : " .. data.debt .. "$).")
+	elseif cmd == "BuyToInventory" then
+		local bname = tostring(value)
+		local bdef = Config.Buildings[bname]
+		if not bdef or not Builders[bname] then return end
+		if bname == "Road" or bname == "Water" or bname == "Demolish" then
+			notify(player, "Ce batiment se construit directement (DISPOSITION).")
+			return
+		end
+		if money.Value < bdef.Price then
+			notify(player, "Pas assez d'argent (" .. bdef.Price .. "$).")
+			return
+		end
+		money.Value = money.Value - bdef.Price
+		data.inventory = data.inventory or {}
+		data.inventory[bname] = (data.inventory[bname] or 0) + 1
+		notify(player, bname .. " ajoute a ton inventaire !")
+		sendInventory(player)
+	elseif cmd == "SellFromInventory" then
+		local bname = tostring(value)
+		if type(bname) ~= "string" then return end
+		data.inventory = data.inventory or {}
+		if (data.inventory[bname] or 0) <= 0 then return end
+		local bdef = Config.Buildings[bname]
+		local refund = bdef and math.floor(bdef.Price * Config.DemolishRefund) or 0
+		data.inventory[bname] = data.inventory[bname] - 1
+		money.Value = money.Value + refund
+		notify(player, bname .. " vendu depuis l'inventaire (+" .. refund .. "$).")
+		sendInventory(player)
+	elseif cmd == "GetInventory" then
+		sendInventory(player)
 	elseif cmd == "Daily" then
 		local now = os.time()
 		if now - (data.lastDaily or 0) < 86400 then
@@ -3767,6 +3860,10 @@ AttackRequest.OnServerEvent:Connect(function(player, action, targetName)
 		if not specialBot and not specialData then return end
 
 		if action == "Missile" then
+			if countPlacedBuildings(player, data, "SiloMissile") < 1 then
+				notify(player, "Il te faut un SILO A MISSILES pour envoyer un missile ! (ACHETER -> SiloMissile)")
+				return
+			end
 			local missileAmmoCost = math.max(3, (Config.MissileAmmoCost or 5) - countActivated(player, data, "MissileFactory"))
 			if (data.ammo or 0) < missileAmmoCost then
 				notify(player, "Il te faut " .. missileAmmoCost .. " munitions pour un missile !")
@@ -5608,15 +5705,15 @@ end)
 </Properties>
 </Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX31">
+<Item class="StarterPlayer" referent="RBX32">
 <Properties>
 <string name="Name">StarterPlayer</string>
 </Properties>
-<Item class="StarterPlayerScripts" referent="RBX32">
+<Item class="StarterPlayerScripts" referent="RBX33">
 <Properties>
 <string name="Name">StarterPlayerScripts</string>
 </Properties>
-<Item class="LocalScript" referent="RBX33">
+<Item class="LocalScript" referent="RBX34">
 <Properties>
 <string name="Name">ClientMain</string>
 <ProtectedString name="Source"><![CDATA[
@@ -5647,6 +5744,7 @@ local QuestUpdate = Remotes:WaitForChild("QuestUpdate")
 local AuctionUpdate = Remotes:WaitForChild("AuctionUpdate")
 local AchievementsUpdate = Remotes:WaitForChild("AchievementsUpdate")
 local FameUpdate = Remotes:WaitForChild("FameUpdate")
+local InventoryUpdate = Remotes:WaitForChild("InventoryUpdate")
 local Notify = Remotes:WaitForChild("Notify")
 local EventUpdate = Remotes:WaitForChild("EventUpdate")
 local LeaderboardUpdate = Remotes:WaitForChild("LeaderboardUpdate")
@@ -5671,7 +5769,7 @@ versionLabel.Size = UDim2.new(0, 120, 0, 16)
 versionLabel.Position = UDim2.new(1, -126, 1, -20)
 versionLabel.BackgroundTransparency = 0.5
 versionLabel.BackgroundColor3 = Color3.new(0, 0, 0)
-versionLabel.Text = "MiniCityWars v16.4"
+versionLabel.Text = "MiniCityWars v16.5"
 versionLabel.TextColor3 = Color3.fromRGB(160, 220, 255)
 versionLabel.TextSize = 11
 versionLabel.Font = Enum.Font.GothamBold
@@ -5862,7 +5960,6 @@ local leftDefs = {
 	{ "CHAT", Color3.fromRGB(60, 150, 150) },
 	{ "TROPHEES", Color3.fromRGB(200, 170, 50) },
 	{ "MENU", Color3.fromRGB(80, 90, 110) },
-	{ "UNITES", Color3.fromRGB(210, 80, 140) },
 }
 local leftButtons = {}
 for index, def in ipairs(leftDefs) do
@@ -5874,6 +5971,13 @@ for index, def in ipairs(leftDefs) do
 	corner.Parent = button
 	leftButtons[def[1]] = button
 end
+
+local inventoryBtn = makeButton(gui, "INVENTAIRE", UDim2.new(0, 150, 0, 44), UDim2.new(0.5, -320, 1, -58), Color3.fromRGB(220, 130, 40))
+local layoutBtn = makeButton(gui, "DISPOSITION", UDim2.new(0, 150, 0, 44), UDim2.new(0.5, -160, 1, -58), Color3.fromRGB(90, 140, 200))
+local militaryBtn = makeButton(gui, "MILITAIRE", UDim2.new(0, 150, 0, 44), UDim2.new(0.5, 0, 1, -58), Color3.fromRGB(210, 80, 140))
+inventoryBtn.TextSize = 16
+layoutBtn.TextSize = 16
+militaryBtn.TextSize = 16
 
 local minimapPanel = makePanel(gui, UDim2.new(0, 130, 0, 110), UDim2.new(0, 8, 0, 478))
 makeLabel(minimapPanel, "MINI-CARTE", UDim2.new(1, -10, 0, 18), UDim2.new(0, 5, 0, 2), {
@@ -6087,19 +6191,127 @@ for _, name in ipairs(Config.BuildingOrder) do
 	button.TextScaled = false
 	button.TextWrapped = true
 	button.MouseButton1Click:Connect(function()
-		if buildMode == name then
-			buildMode = nil
-			infoLabel.Text = "Mode construction desactive."
-		else
-			selectedName = name
-			buildMode = name
-			infoLabel.Text = "Clique sur TA parcelle pour construire : " .. name .. " (" .. formatNumber(def.Price) .. "$)"
-			playSound("rbxasset://sounds/electronicpingshort.wav")
-		end
-		refreshCardColors()
+		EconomyRequest:FireServer("BuyToInventory", name)
+		infoLabel.Text = name .. " achete ! Ouvre INVENTAIRE (en bas) pour le poser ou le vendre."
+		playSound("rbxasset://sounds/electronicpingshort.wav")
 	end)
 	cardButtons[name] = button
 end
+
+-- ============ V16.5 : FENETRE INVENTAIRE ============
+local invWindow, invClose = makeWindow("INVENTAIRE", 360, 380)
+local invScroll = makeScroll(invWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
+local invState = { items = {}, silos = 0, aa = 0 }
+local refreshMissileUI = nil
+
+local function refreshInventoryUI()
+	for _, child in ipairs(invScroll:GetChildren()) do
+		if child:IsA("Frame") or child:IsA("TextLabel") then
+			child:Destroy()
+		end
+	end
+	local any = false
+	for name, count in pairs(invState.items) do
+		if type(count) == "number" and count > 0 then
+			any = true
+			local def = Config.Buildings[name]
+			local row = Instance.new("Frame")
+			row.Size = UDim2.new(1, -6, 0, 56)
+			row.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
+			row.BorderSizePixel = 0
+			row.Parent = invScroll
+			local corner = Instance.new("UICorner")
+			corner.CornerRadius = UDim.new(0, 8)
+			corner.Parent = row
+			local label = makeLabel(row, name .. " x" .. count .. "\n" .. (def and formatNumber(def.Price) .. "$" or ""), UDim2.new(1, -190, 1, -6), UDim2.new(0, 6, 0, 3), {
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextScaled = false,
+				TextSize = 13,
+				Font = Enum.Font.Gotham,
+			})
+			label.ZIndex = 11
+			local placeBtn = makeButton(row, "PLACER", UDim2.new(0, 82, 0, 28), UDim2.new(1, -176, 0, 14), Color3.fromRGB(40, 170, 70))
+			placeBtn.ZIndex = 11
+			placeBtn.TextSize = 13
+			placeBtn.MouseButton1Click:Connect(function()
+				buildMode = name
+				selectedName = name
+				invWindow.Visible = false
+				openWindow = nil
+				infoLabel.Text = "Clique sur TA parcelle pour construire : " .. name
+				playSound("rbxasset://sounds/electronicpingshort.wav")
+			end)
+			local sellBtn = makeButton(row, "VENDRE", UDim2.new(0, 82, 0, 28), UDim2.new(1, -88, 0, 14), Color3.fromRGB(180, 60, 60))
+			sellBtn.ZIndex = 11
+			sellBtn.TextSize = 13
+			sellBtn.MouseButton1Click:Connect(function()
+				EconomyRequest:FireServer("SellFromInventory", name)
+			end)
+		end
+	end
+	if not any then
+		makeLabel(invScroll, "Inventaire vide.\nOuvre ACHETER (en haut) et clique sur un batiment pour l'acheter.", UDim2.new(1, -8, 0, 60), UDim2.new(0, 4, 0, 8), {
+			TextColor3 = Color3.fromRGB(255, 220, 120),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextScaled = false,
+			TextSize = 14,
+		})
+	end
+end
+
+InventoryUpdate.OnClientEvent:Connect(function(inv, silos, aa)
+	invState.items = (type(inv) == "table") and inv or {}
+	invState.silos = tonumber(silos) or 0
+	invState.aa = tonumber(aa) or 0
+	refreshInventoryUI()
+	if refreshMissileUI then
+		refreshMissileUI()
+	end
+end)
+
+invClose.MouseButton1Click:Connect(function()
+	invWindow.Visible = false
+	openWindow = nil
+end)
+inventoryBtn.MouseButton1Click:Connect(function()
+	refreshInventoryUI()
+	EconomyRequest:FireServer("GetInventory")
+	toggleWindow(invWindow)
+end)
+EconomyRequest:FireServer("GetInventory")
+
+-- ============ V16.5 : FENETRE DISPOSITION ============
+local layoutWindow, layoutClose = makeWindow("DISPOSITION", 300, 240)
+local layoutScroll = makeScroll(layoutWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
+makeLabel(layoutScroll, "AMENAGEMENT DE TA VILLE", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(140, 190, 255),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+local layoutDefs = {
+	{ "DEMOLIR un batiment (50% rembourse)", "Demolish", Color3.fromRGB(180, 60, 60) },
+	{ "CONSTRUIRE une ROUTE", "Road", Color3.fromRGB(70, 70, 70) },
+	{ "CONSTRUIRE de l'EAU", "Water", Color3.fromRGB(60, 140, 220) },
+}
+for _, ldef in ipairs(layoutDefs) do
+	local button = makeButton(layoutScroll, ldef[1], UDim2.new(1, -6, 0, 34), UDim2.new(0, 0, 0, 0), ldef[3])
+	button.TextSize = 13
+	button.MouseButton1Click:Connect(function()
+		buildMode = ldef[2]
+		layoutWindow.Visible = false
+		openWindow = nil
+		infoLabel.Text = "Mode actif : " .. ldef[2] .. " - clique sur ta parcelle (Echap pour annuler)."
+		playSound("rbxasset://sounds/electronicpingshort.wav")
+	end)
+end
+layoutClose.MouseButton1Click:Connect(function()
+	layoutWindow.Visible = false
+	openWindow = nil
+end)
+layoutBtn.MouseButton1Click:Connect(function()
+	toggleWindow(layoutWindow)
+end)
 
 -- ============ FENETRE MILITAIRE ============
 local militaryWindow, militaryClose = makeWindow("MILITAIRE", 380, 420)
@@ -6110,6 +6322,43 @@ militaryLayout.Parent = militaryScroll
 
 local unitDisplay = { Soldier = "Soldat", Tank = "Tank", Heli = "Helicoptere", Jet = "Jet", Artillery = "Artillerie", Submarine = "Sous-marin", Warship = "Navire de guerre", General = "General", Mercenary = "Mercenaire" }
 local unitOrder = { "Soldier", "Tank", "Heli", "Jet", "Artillery", "Submarine", "Warship", "General", "Mercenary" }
+
+makeLabel(militaryScroll, "TES ESCOUADES (6 max)", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(255, 220, 120),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+local squadLabels = {}
+for i = 1, 6 do
+	squadLabels[i] = makeLabel(militaryScroll, "Escouade " .. i .. " : vide", UDim2.new(1, -8, 0, 18), UDim2.new(0, 4, 0, 0), {
+		TextColor3 = Color3.fromRGB(180, 220, 180),
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextScaled = false,
+		TextSize = 12,
+		Font = Enum.Font.Gotham,
+	})
+end
+local function refreshSquads()
+	local pool = {}
+	for unitName in pairs(Config.UnitStats) do
+		local stat = leaderstats:FindFirstChild(unitName)
+		local count = stat and stat.Value or 0
+		local disp = unitDisplay[unitName] or unitName
+		for n = 1, count do
+			table.insert(pool, disp)
+		end
+	end
+	for i = 1, 6 do
+		local parts = {}
+		for n = 1, #pool do
+			if (n - 1) % 6 == i - 1 then
+				table.insert(parts, pool[n])
+			end
+		end
+		squadLabels[i].Text = "Escouade " .. i .. " : " .. (#parts > 0 and table.concat(parts, ", ") or "vide")
+	end
+end
 
 makeLabel(militaryScroll, "CLASSES (requis + achat rapide)", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
 	TextColor3 = Color3.fromRGB(140, 190, 255),
@@ -6154,6 +6403,7 @@ for _, unitName in ipairs(unitOrder) do
 	stat.Changed:Connect(function(value)
 		owned.Text = "Possedes : " .. value .. "/" .. (Config.UnitCaps[unitName] or 100)
 	end)
+	refreshSquads()
 
 	local buyOne = makeButton(row, "x1", UDim2.new(0, 52, 0, 26), UDim2.new(1, -116, 0, 6), Color3.fromRGB(40, 170, 70))
 	buyOne.ZIndex = 11
@@ -6269,7 +6519,6 @@ targetCorner.CornerRadius = UDim.new(0, 6)
 targetCorner.Parent = targetBox
 targetBox.Parent = militaryScroll
 local specialDefs = {
-	{ "Missile (8000$ + 5 mun.)", "Missile", Color3.fromRGB(180, 60, 60) },
 	{ "Espion (2000$)", "Spy", Color3.fromRGB(90, 90, 140) },
 	{ "Saboteur (3000$)", "Sabotage", Color3.fromRGB(140, 90, 50) },
 }
@@ -6310,6 +6559,57 @@ end
 Players.PlayerAdded:Connect(refreshPlayerList)
 Players.PlayerRemoving:Connect(refreshPlayerList)
 refreshPlayerList()
+
+-- V16.5 : section missiles (uniquement avec un silo)
+local missileSiloLabel = makeLabel(militaryScroll, "SILOS A MISSILES : 0", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(255, 150, 150),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+local missileFireBtn = makeButton(militaryScroll, "ENVOYER UN MISSILE (8000$ + mun.)", UDim2.new(1, -6, 0, 34), UDim2.new(0, 0, 0, 0), Color3.fromRGB(180, 60, 60))
+missileFireBtn.TextSize = 13
+missileFireBtn.MouseButton1Click:Connect(function()
+	if invState.silos < 1 then
+		infoLabel.Text = "Il te faut un SILO A MISSILES ! Achete-le dans ACHETER puis pose-le."
+		return
+	end
+	local target = targetBox.Text
+	if target == "" then
+		infoLabel.Text = "Ecris le nom de la cible dans la case !"
+		return
+	end
+	AttackRequest:FireServer("Missile", target)
+end)
+local missileAADesc = makeLabel(militaryScroll, "Defense antiaerienne : intercepte les missiles ennemis (DefenseAA).", UDim2.new(1, -8, 0, 32), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(160, 200, 160),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 12,
+	Font = Enum.Font.Gotham,
+})
+refreshMissileUI = function()
+	missileSiloLabel.Text = "SILOS A MISSILES : " .. invState.silos .. " | DEFENSE AA : " .. invState.aa
+	if invState.silos >= 1 then
+		missileSiloLabel.TextColor3 = Color3.fromRGB(150, 255, 150)
+		missileFireBtn.Text = "ENVOYER UN MISSILE (8000$ + mun.)"
+		missileFireBtn.BackgroundColor3 = Color3.fromRGB(180, 60, 60)
+	else
+		missileSiloLabel.TextColor3 = Color3.fromRGB(255, 150, 150)
+		missileFireBtn.Text = "MISSILE : construis d'abord un SILO (ACHETER)"
+		missileFireBtn.BackgroundColor3 = Color3.fromRGB(90, 90, 100)
+	end
+end
+if refreshMissileUI then refreshMissileUI() end
+
+-- bouton MILITAIRE du bas
+militaryBtn.MouseButton1Click:Connect(function()
+	refreshPlayerList()
+	refreshSquads()
+	if refreshMissileUI then refreshMissileUI() end
+	toggleWindow(militaryWindow)
+end)
+
 
 -- ============ FENETRE MENU (classement + code + admin) ============
 local menuWindow, menuClose = makeWindow("MENU", 320, 400)
@@ -7411,10 +7711,6 @@ leftButtons["ADMIN"].MouseButton1Click:Connect(function()
 end)
 leftButtons["MENU"].MouseButton1Click:Connect(function()
 	toggleWindow(menuWindow)
-end)
-leftButtons["UNITES"].MouseButton1Click:Connect(function()
-	refreshPlayerList()
-	toggleWindow(militaryWindow)
 end)
 leftButtons["RECHERCHE"].MouseButton1Click:Connect(function()
 	toggleWindow(researchWindow)

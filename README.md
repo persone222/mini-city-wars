@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v16.4
+# Mini City Wars (Roblox) — v16.5
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -36,6 +36,22 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 - **Evenements saisonniers** : Halloween (octobre), Noel (decembre), Paques (avril)
 - **Meteorites** a collecter, **tresor hebdomadaire**, **code limite** V13BONUS
 - **Boutique** de cosmetiques (fenetre BOUTIQUE)
+
+## Nouveautes v16.5 (inventaire, disposition, escouades, missiles)
+
+- **Bouton UNITES retire** des boutons ronds.
+- **3 boutons en bas** : INVENTAIRE, DISPOSITION, MILITAIRE.
+- **Inventaire** : quand tu cliques sur un batiment dans la page ACHETER, il est **achete et va dans ton inventaire**
+  (l'argent est depense a l'achat). Dans l'inventaire, chaque objet a **PLACER** (pose sur ta parcelle, gratuit)
+  ou **VENDRE** (rembourse 50%). L'inventaire est sauvegarde.
+- **DISPOSITION** : DEMOLIR un batiment, construire des **ROUTES**, construire de l'**EAU** (nouveaux plans d'eau).
+- **MILITAIRE** : en haut tes **6 ESCOUADES** (tes unites reparties automatiquement), puis les classes,
+  et **en bas la section MISSILE** : le bouton ENVOYER UN MISSILE ne marche que si tu possedes un **SILO A MISSILES** pose.
+- **Nouveaux batiments** : SiloMissile (25000$, obligatoire pour lancer des missiles),
+  DefenseAA (12000$, defense antiaerienne : intercepte les missiles ennemis + garnison),
+  Water (50$, plan d'eau decoratif). Total : **79 batiments**.
+
+Badge en bas a droite : **v16.5**.
 
 ## Nouveautes v16.4 (interface alliegee)
 

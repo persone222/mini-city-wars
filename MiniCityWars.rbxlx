@@ -5671,7 +5671,7 @@ versionLabel.Size = UDim2.new(0, 120, 0, 16)
 versionLabel.Position = UDim2.new(1, -126, 1, -20)
 versionLabel.BackgroundTransparency = 0.5
 versionLabel.BackgroundColor3 = Color3.new(0, 0, 0)
-versionLabel.Text = "MiniCityWars v16.3"
+versionLabel.Text = "MiniCityWars v16.4"
 versionLabel.TextColor3 = Color3.fromRGB(160, 220, 255)
 versionLabel.TextSize = 11
 versionLabel.Font = Enum.Font.GothamBold
@@ -5848,6 +5848,7 @@ end
 local topBuyButton = makeTopButton("ACHETER", -164, Color3.fromRGB(130, 70, 200))
 local topPaysButton = makeTopButton("PAYS", -54, Color3.fromRGB(40, 160, 70))
 local topTravelButton = makeTopButton("VOYAGE", 56, Color3.fromRGB(50, 110, 200))
+local topSellButton = makeTopButton("VENDRE", 166, Color3.fromRGB(180, 60, 60))
 
 local infoBar = makePanel(gui, UDim2.new(0.5, 0, 0, 30), UDim2.new(0.25, 0, 0, 68))
 local infoLabel = makeLabel(infoBar, "Choisis un batiment dans l'INVENTAIRE, puis ACHETER, et clique sur ta parcelle.", UDim2.new(1, -12, 1, 0), UDim2.new(0, 6, 0, 0))
@@ -5860,11 +5861,12 @@ local leftDefs = {
 	{ "QUETES", Color3.fromRGB(180, 150, 60) },
 	{ "CHAT", Color3.fromRGB(60, 150, 150) },
 	{ "TROPHEES", Color3.fromRGB(200, 170, 50) },
-	{ "BOUTIQUE", Color3.fromRGB(170, 80, 160) },
+	{ "MENU", Color3.fromRGB(80, 90, 110) },
+	{ "UNITES", Color3.fromRGB(210, 80, 140) },
 }
 local leftButtons = {}
 for index, def in ipairs(leftDefs) do
-	local button = makeButton(gui, def[1], UDim2.new(0, 56, 0, 56), UDim2.new(0, 8, 0, 40 + (index - 1) * 62), def[2])
+	local button = makeButton(gui, def[1], UDim2.new(0, 48, 0, 48), UDim2.new(0, 8, 0, 40 + (index - 1) * 54), def[2])
 	button.TextSize = 11
 	button.TextWrapped = true
 	local corner = Instance.new("UICorner")
@@ -5873,7 +5875,7 @@ for index, def in ipairs(leftDefs) do
 	leftButtons[def[1]] = button
 end
 
-local minimapPanel = makePanel(gui, UDim2.new(0, 130, 0, 110), UDim2.new(0, 8, 0, 462))
+local minimapPanel = makePanel(gui, UDim2.new(0, 130, 0, 110), UDim2.new(0, 8, 0, 478))
 makeLabel(minimapPanel, "MINI-CARTE", UDim2.new(1, -10, 0, 18), UDim2.new(0, 5, 0, 2), {
 	TextColor3 = Color3.fromRGB(255, 220, 120),
 	TextScaled = false,
@@ -5959,19 +5961,6 @@ statsLabels["Recherche"].Text = "Recherche : " .. researchStat.Value
 refreshMilitaryStat()
 
 -- ============ BAS : 3 GROS BOUTONS ============
-local inventoryButton = makeButton(gui, "INVENTAIRE", UDim2.new(0, 190, 0, 60), UDim2.new(0.5, -300, 1, -78), Color3.fromRGB(220, 130, 40))
-inventoryButton.TextSize = 20
-local militaryButton = makeButton(gui, "MILITAIRE", UDim2.new(0, 190, 0, 60), UDim2.new(0.5, -95, 1, -78), Color3.fromRGB(210, 80, 140))
-militaryButton.TextSize = 20
-local menuButton = makeButton(gui, "MENU", UDim2.new(0, 190, 0, 60), UDim2.new(0.5, 110, 1, -78), Color3.fromRGB(80, 90, 110))
-menuButton.TextSize = 20
-
-local buyButton = makeButton(gui, "ACHETER", UDim2.new(0, 150, 0, 52), UDim2.new(0.5, -380, 1, -80), Color3.fromRGB(40, 170, 70))
-local sellButton = makeButton(gui, "VENDRE", UDim2.new(0, 110, 0, 52), UDim2.new(0.5, -215, 1, -80), Color3.fromRGB(180, 60, 60))
-local cancelButton = makeButton(gui, "ANNULER", UDim2.new(0, 110, 0, 52), UDim2.new(0.5, 105, 1, -80), Color3.fromRGB(70, 70, 80))
-buyButton.TextSize = 20
-sellButton.TextSize = 18
-cancelButton.TextSize = 18
 
 -- ============ BANNIERE EVENT / METEO ============
 local eventBanner = makePanel(gui, UDim2.new(0.55, 0, 0, 58), UDim2.new(0.225, 0, 0, 106))
@@ -6098,9 +6087,15 @@ for _, name in ipairs(Config.BuildingOrder) do
 	button.TextScaled = false
 	button.TextWrapped = true
 	button.MouseButton1Click:Connect(function()
-		selectedName = name
-		buildMode = nil
-		infoLabel.Text = name .. " selectionne (" .. formatNumber(def.Price) .. "$) : clique sur le bouton ACHETER."
+		if buildMode == name then
+			buildMode = nil
+			infoLabel.Text = "Mode construction desactive."
+		else
+			selectedName = name
+			buildMode = name
+			infoLabel.Text = "Clique sur TA parcelle pour construire : " .. name .. " (" .. formatNumber(def.Price) .. "$)"
+			playSound("rbxasset://sounds/electronicpingshort.wav")
+		end
 		refreshCardColors()
 	end)
 	cardButtons[name] = button
@@ -7038,85 +7033,6 @@ FameUpdate.OnClientEvent:Connect(function(attacker, builder, rich)
 		.. "\nRiche le plus rapide : " .. (rich and (rich.Name .. " (" .. rich.Value .. "s)") or "-")
 end)
 
--- ============ V13 : FENETRE BOUTIQUE (gemmes) ============
-local shopWindow, shopClose = makeWindow("BOUTIQUE (gemmes)", 320, 400)
-local shopGemsLabel = makeLabel(shopWindow, "Gemmes : 0", UDim2.new(1, -16, 0, 22), UDim2.new(0, 8, 0, 30), {
-	TextColor3 = Color3.fromRGB(140, 220, 255),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextScaled = false,
-	TextSize = 15,
-})
-gemsStat.Changed:Connect(function(value)
-	shopGemsLabel.Text = "Gemmes : " .. formatNumber(value)
-end)
-local shopScroll = makeScroll(shopWindow, UDim2.new(0, 8, 0, 56), UDim2.new(1, -16, 1, -64))
-makeLabel(shopScroll, "SKINS DE BATIMENTS", UDim2.new(1, -8, 0, 18), UDim2.new(0, 4, 0, 0), {
-	TextColor3 = Color3.fromRGB(255, 220, 120),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextScaled = false,
-	TextSize = 14,
-})
-for skinIndex, sk in ipairs(Config.Skins or {}) do
-	local priceText = (sk.Price or 0) == 0 and "gratuit" or ((sk.Price) .. " gemmes")
-	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, -4, 0, 54)
-	row.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
-	row.BorderSizePixel = 0
-	local rowCorner = Instance.new("UICorner")
-	rowCorner.CornerRadius = UDim.new(0, 6)
-	rowCorner.Parent = row
-	row.Parent = shopScroll
-	local skinInfo = makeLabel(row, "SKIN " .. sk.Name .. "\n" .. priceText .. " - " .. (sk.Desc or ""), UDim2.new(1, -140, 1, -6), UDim2.new(0, 6, 0, 3), {
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextScaled = false,
-		TextSize = 11,
-		Font = Enum.Font.Gotham,
-	})
-	skinInfo.ZIndex = 11
-	local equipButton = makeButton(row, "EQUIPER", UDim2.new(0, 60, 0, 26), UDim2.new(1, -64, 0, 14), Color3.fromRGB(40, 150, 90))
-	equipButton.ZIndex = 11
-	equipButton.TextSize = 11
-	equipButton.MouseButton1Click:Connect(function()
-		EconomyRequest:FireServer("EquipSkin", skinIndex)
-	end)
-	if (sk.Price or 0) > 0 then
-		local buyButton = makeButton(row, "ACHETER", UDim2.new(0, 64, 0, 26), UDim2.new(1, -130, 0, 14), Color3.fromRGB(180, 140, 40))
-		buyButton.ZIndex = 11
-		buyButton.TextSize = 11
-		buyButton.MouseButton1Click:Connect(function()
-			EconomyRequest:FireServer("BuySkin", skinIndex)
-		end)
-	end
-end
-makeLabel(shopScroll, "COULEUR DE VILLE (gratuit)", UDim2.new(1, -8, 0, 18), UDim2.new(0, 4, 0, 0), {
-	TextColor3 = Color3.fromRGB(255, 220, 120),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextScaled = false,
-	TextSize = 14,
-})
-for colorIndex, cdef in ipairs(Config.CityColors or {}) do
-	local button = makeButton(shopScroll, cdef.Name, UDim2.new(1, -6, 0, 26), UDim2.new(0, 0, 0, 0), cdef.Color)
-	button.TextSize = 13
-	button.MouseButton1Click:Connect(function()
-		EconomyRequest:FireServer("CityColor", colorIndex)
-	end)
-end
-
--- ============ V15 : PACKS PAYANTS (gemmes) ============
-makeLabel(shopScroll, "PACKS PAYANTS", UDim2.new(1, -8, 0, 18), UDim2.new(0, 4, 0, 0), {
-	TextColor3 = Color3.fromRGB(255, 220, 120),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextScaled = false,
-	TextSize = 14,
-})
-for packIndex, packDef in ipairs(Config.ShopPacks or {}) do
-	local packButton = makeButton(shopScroll, packDef.Name .. " (" .. packDef.Gems .. " gemmes)", UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), Color3.fromRGB(60, 130, 170))
-	packButton.TextSize = 13
-	packButton.MouseButton1Click:Connect(function()
-		EconomyRequest:FireServer("BuyPack", packIndex)
-	end)
-end
-
 -- ============ V15 : FENETRE PANNEAU ADMIN (code + 100 commandes) ============
 -- ============ V15 : LISTE DES 100 COMMANDES ADMIN ============
 local adminCommandList = {
@@ -7483,9 +7399,6 @@ end
 topBuyButton.MouseButton1Click:Connect(function()
 	toggleWindow(inventoryWindow)
 end)
-inventoryButton.MouseButton1Click:Connect(function()
-	toggleWindow(inventoryWindow)
-end)
 topPaysButton.MouseButton1Click:Connect(function()
 	TravelRequest:FireServer("Home")
 end)
@@ -7493,12 +7406,15 @@ topTravelButton.MouseButton1Click:Connect(function()
 	refreshTravelList()
 	toggleWindow(travelWindow)
 end)
-militaryButton.MouseButton1Click:Connect(function()
+leftButtons["ADMIN"].MouseButton1Click:Connect(function()
+	toggleWindow(adminWindow)
+end)
+leftButtons["MENU"].MouseButton1Click:Connect(function()
+	toggleWindow(menuWindow)
+end)
+leftButtons["UNITES"].MouseButton1Click:Connect(function()
 	refreshPlayerList()
 	toggleWindow(militaryWindow)
-end)
-menuButton.MouseButton1Click:Connect(function()
-	toggleWindow(menuWindow)
 end)
 leftButtons["RECHERCHE"].MouseButton1Click:Connect(function()
 	toggleWindow(researchWindow)
@@ -7513,8 +7429,15 @@ end)
 leftButtons["TROPHEES"].MouseButton1Click:Connect(function()
 	toggleWindow(trophyWindow)
 end)
-leftButtons["BOUTIQUE"].MouseButton1Click:Connect(function()
-	toggleWindow(shopWindow)
+topSellButton.MouseButton1Click:Connect(function()
+	if buildMode == "Demolish" then
+		buildMode = nil
+		infoLabel.Text = "Mode demolition desactive."
+	else
+		buildMode = "Demolish"
+		infoLabel.Text = "Clique sur un batiment pour le detruire (rembourse 50%)."
+	end
+	refreshCardColors()
 end)
 
 inventoryClose.MouseButton1Click:Connect(function()
@@ -7545,8 +7468,8 @@ trophyClose.MouseButton1Click:Connect(function()
 	trophyWindow.Visible = false
 	openWindow = nil
 end)
-shopClose.MouseButton1Click:Connect(function()
-	shopWindow.Visible = false
+adminClose.MouseButton1Click:Connect(function()
+	adminWindow.Visible = false
 	openWindow = nil
 end)
 paysClose.MouseButton1Click:Connect(function()
@@ -7556,40 +7479,6 @@ end)
 travelClose.MouseButton1Click:Connect(function()
 	travelWindow.Visible = false
 	openWindow = nil
-end)
-
-buyButton.MouseButton1Click:Connect(function()
-	if not selectedName then
-		infoLabel.Text = "Choisis d'abord un batiment dans l'INVENTAIRE !"
-		return
-	end
-	if buildMode == selectedName then
-		buildMode = nil
-		infoLabel.Text = "Mode construction desactive."
-	else
-		buildMode = selectedName
-		infoLabel.Text = "Clique sur TA parcelle pour construire : " .. selectedName .. " (cliques repetes = construction en serie)"
-		playSound("rbxasset://sounds/electronicpingshort.wav")
-	end
-	refreshCardColors()
-end)
-
-sellButton.MouseButton1Click:Connect(function()
-	if buildMode == "Demolish" then
-		buildMode = nil
-		infoLabel.Text = "Mode demolition desactive."
-	else
-		buildMode = "Demolish"
-		infoLabel.Text = "Clique sur un batiment pour le detruire (rembourse 50%)."
-	end
-	refreshCardColors()
-end)
-
-cancelButton.MouseButton1Click:Connect(function()
-	buildMode = nil
-	selectedName = nil
-	refreshCardColors()
-	infoLabel.Text = "Choisis un batiment dans l'INVENTAIRE, puis ACHETER, et clique sur ta parcelle."
 end)
 
 Notify.OnClientEvent:Connect(function(message)

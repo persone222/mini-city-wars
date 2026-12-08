@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v16.3
+# Mini City Wars (Roblox) — v16.4
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -36,6 +36,17 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 - **Evenements saisonniers** : Halloween (octobre), Noel (decembre), Paques (avril)
 - **Meteorites** a collecter, **tresor hebdomadaire**, **code limite** V13BONUS
 - **Boutique** de cosmetiques (fenetre BOUTIQUE)
+
+## Nouveautes v16.4 (interface alliegee)
+
+- **Boutons du bas supprimes** (INVENTAIRE, MILITAIRE, MENU, ACHETER, VENDRE, ANNULER) : plus rien en bas de l'ecran.
+- Pour construire : ouvre **ACHETER** (en haut) puis **clique directement sur un batiment** dans la page -> il se construit sur ta parcelle (re-clique sur le meme batiment pour annuler).
+- **VENDRE** (demolir) devient un petit bouton en haut a cote de VOYAGE.
+- **UNITES** et **MENU** (classement, code bonus, impots) deviennent des boutons ronds a gauche.
+- **Boutique supprimee** : le bouton rond BOUTIQUE, la fenetre, les skins/couleurs/packs payants ont ete retires.
+- **Bouton ADMIN repare** : le rond rouge ADMIN ouvre maintenant le panneau (code + 100 commandes) ; le bouton fermer de la fenetre marche aussi.
+
+Badge en bas a droite : **v16.4**.
 
 ## Nouveautes v16.3 (fix bouton ACHETER + warning Artillery)
 

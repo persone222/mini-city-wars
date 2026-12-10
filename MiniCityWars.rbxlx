@@ -44,6 +44,7 @@
 <Properties>
 <string name="Name">BuildingConfig</string>
 <ProtectedString name="Source"><![CDATA[
+
 local Config = {}
 
 Config.CellSize = 12
@@ -1019,6 +1020,7 @@ return Config
 <Properties>
 <string name="Name">GameManager</string>
 <ProtectedString name="Source"><![CDATA[
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -2381,6 +2383,8 @@ task.spawn(function()
 							local origin = rootPart.Position
 							local flatOrigin = Vector3.new(origin.X, entry.home.Y, origin.Z)
 							local homeDist = (flatOrigin - entry.home).Magnitude
+							local ownerData = (not entry.isBot) and entry.owner and plots[entry.owner] or nil
+							local rally = ownerData and ownerData.rallyPoint or nil
 							-- chercher l'ennemi le plus proche (les allies sont epargnes)
 							local bestDist = CHASE_RANGE
 							local targetPart = nil
@@ -2408,8 +2412,8 @@ task.spawn(function()
 									end
 								end
 							end
-							-- ne pas trop s'eloigner de son poste
-							if targetPart and homeDist > LEASH_RANGE then
+							-- ne pas trop s'eloigner de son poste (limite elargie si ordre de deplacement)
+							if targetPart and homeDist > LEASH_RANGE and not rally then
 								targetPart = nil
 								targetHum = nil
 							end
@@ -2445,9 +2449,12 @@ task.spawn(function()
 									end)
 								end
 							else
-								-- V16 : retour au poste quand plus d'ennemi
-								if homeDist > 2 then
-									local direction = (entry.home - flatOrigin)
+								-- V16 : retour au poste, ou avance vers le fanion (ordre du joueur)
+								local goal = rally or entry.home
+								local flatGoal = Vector3.new(goal.X, entry.home.Y, goal.Z)
+								local goalDist = (flatGoal - flatOrigin).Magnitude
+								if goalDist > 2 then
+									local direction = (flatGoal - flatOrigin)
 									local step = math.min(direction.Magnitude, SPEED * 0.5)
 									local newPos = flatOrigin + direction.Unit * step
 									soldier:PivotTo(CFrame.new(newPos + Vector3.new(0, 1.9, 0)))
@@ -2740,6 +2747,22 @@ local function createBots()
 	end
 end
 
+local MILITARY_GIFT = {
+	Barracks = { Soldier = 5 },
+	Barracks2 = { Soldier = 8 },
+	DefenseTower = { Soldier = 3 },
+	Bunker = { Soldier = 4 },
+	Prison = { Soldier = 3 },
+	AntenneRadio = { Soldier = 2 },
+	Radar = { Soldier = 3 },
+	TankFactory = { Tank = 2 },
+	Heliport = { Heli = 1 },
+	Airport = { Jet = 1 },
+	DefenseAA = { Soldier = 4 },
+	SiloMissile = { Soldier = 2 },
+	CentreCommandement = { Soldier = 6 },
+}
+
 BuildRequest.OnServerEvent:Connect(function(player, name, gx, gz)
 	local data = plots[player]
 	if not data then return end
@@ -2770,6 +2793,15 @@ BuildRequest.OnServerEvent:Connect(function(player, name, gx, gz)
 				local pop = getStat(player, "Population")
 				if pop then
 					pop.Value = math.max(0, pop.Value - def.Population)
+				end
+			end
+			local gift = MILITARY_GIFT[existing]
+			if gift then
+				for unitName, cnt in pairs(gift) do
+					local stat = getStat(player, unitName)
+					if stat then
+						stat.Value = math.max(0, stat.Value - cnt)
+					end
 				end
 			end
 		end
@@ -2812,6 +2844,20 @@ BuildRequest.OnServerEvent:Connect(function(player, name, gx, gz)
 	end
 	placeBuilding(player, data, def, gx, gz, name)
 	sendInventory(player)
+	local gift = MILITARY_GIFT[name]
+	if gift then
+		local gotParts = {}
+		for unitName, cnt in pairs(gift) do
+			local stat = getStat(player, unitName)
+			if stat then
+				stat.Value = stat.Value + cnt
+				table.insert(gotParts, "+" .. cnt .. " " .. unitName)
+			end
+		end
+		if #gotParts > 0 then
+			notify(player, name .. " (batiment militaire) : " .. table.concat(gotParts, ", ") .. " !")
+		end
+	end
 	progressQuest(player, data, "Build", 1)
 	if name ~= "Road" then
 		data.stats.Built = (data.stats.Built or 0) + 1
@@ -2838,9 +2884,39 @@ local function hasBuilding(data, buildingName)
 	return false
 end
 
-ArmyRequest.OnServerEvent:Connect(function(player, unitName, count)
+ArmyRequest.OnServerEvent:Connect(function(player, unitName, count, extra)
 	local data = plots[player]
 	if not data then return end
+
+	-- V16.6 : ordres de deplacement des escouades
+	if unitName == "Move" then
+		local rx = tonumber(count)
+		local rz = tonumber(extra)
+		if not rx or not rz then return end
+		data.rallyPoint = Vector3.new(rx, 1, rz)
+		local old = data.folder:FindFirstChild("RallyBeacon")
+		if old then old:Destroy() end
+		local beacon = Instance.new("Part")
+		beacon.Name = "RallyBeacon"
+		beacon.Size = Vector3.new(3, 9, 3)
+		beacon.CFrame = CFrame.new(rx, 5, rz)
+		beacon.Color = Color3.fromRGB(80, 255, 120)
+		beacon.Material = Enum.Material.Neon
+		beacon.Transparency = 0.5
+		beacon.Anchored = true
+		beacon.CanCollide = false
+		beacon.Parent = data.folder
+		notify(player, "ORDRE : tes escouades avancent vers le fanion vert !")
+		return
+	end
+	if unitName == "Return" then
+		data.rallyPoint = nil
+		local old = data.folder:FindFirstChild("RallyBeacon")
+		if old then old:Destroy() end
+		notify(player, "Tes unites retournent a leurs postes.")
+		return
+	end
+
 	count = math.floor(tonumber(count) or 0)
 	if count < 1 then return end
 
@@ -2856,6 +2932,10 @@ ArmyRequest.OnServerEvent:Connect(function(player, unitName, count)
 		moneyA.Value = moneyA.Value - cost
 		data.ammo = (data.ammo or 0) + count
 		notify(player, "+" .. count .. " munitions ! (total : " .. data.ammo .. ")")
+		return
+	end
+	if Config.UnitStats[unitName] then
+		notify(player, "Les unites ne s'achetent plus ! Construis des batiments militaires (Casernes, Bunker, DefenseAA...) pour gagner des soldats.")
 		return
 	end
 
@@ -5717,6 +5797,7 @@ end)
 <Properties>
 <string name="Name">ClientMain</string>
 <ProtectedString name="Source"><![CDATA[
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -5754,6 +5835,7 @@ local camera = workspace.CurrentCamera
 
 local buildMode = nil
 local selectedName = nil
+local orderMode = nil
 local openWindow = nil
 
 local playerGui = player:WaitForChild("PlayerGui")
@@ -5769,7 +5851,7 @@ versionLabel.Size = UDim2.new(0, 120, 0, 16)
 versionLabel.Position = UDim2.new(1, -126, 1, -20)
 versionLabel.BackgroundTransparency = 0.5
 versionLabel.BackgroundColor3 = Color3.new(0, 0, 0)
-versionLabel.Text = "MiniCityWars v16.5"
+versionLabel.Text = "MiniCityWars v16.6"
 versionLabel.TextColor3 = Color3.fromRGB(160, 220, 255)
 versionLabel.TextSize = 11
 versionLabel.Font = Enum.Font.GothamBold
@@ -6201,6 +6283,9 @@ end
 -- ============ V16.5 : FENETRE INVENTAIRE ============
 local invWindow, invClose = makeWindow("INVENTAIRE", 360, 380)
 local invScroll = makeScroll(invWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
+local invLayout = Instance.new("UIListLayout")
+invLayout.Padding = UDim.new(0, 6)
+invLayout.Parent = invScroll
 local invState = { items = {}, silos = 0, aa = 0 }
 local refreshMissileUI = nil
 
@@ -6283,6 +6368,9 @@ EconomyRequest:FireServer("GetInventory")
 -- ============ V16.5 : FENETRE DISPOSITION ============
 local layoutWindow, layoutClose = makeWindow("DISPOSITION", 300, 240)
 local layoutScroll = makeScroll(layoutWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
+local layoutLayout = Instance.new("UIListLayout")
+layoutLayout.Padding = UDim.new(0, 6)
+layoutLayout.Parent = layoutScroll
 makeLabel(layoutScroll, "AMENAGEMENT DE TA VILLE", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
 	TextColor3 = Color3.fromRGB(140, 190, 255),
 	TextXAlignment = Enum.TextXAlignment.Left,
@@ -6359,107 +6447,11 @@ local function refreshSquads()
 		squadLabels[i].Text = "Escouade " .. i .. " : " .. (#parts > 0 and table.concat(parts, ", ") or "vide")
 	end
 end
-
-makeLabel(militaryScroll, "CLASSES (requis + achat rapide)", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
-	TextColor3 = Color3.fromRGB(140, 190, 255),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextScaled = false,
-	TextSize = 14,
-})
-
-for _, unitName in ipairs(unitOrder) do
-	local def = Config.UnitStats[unitName]
-	local requirement = Config.UnitRequirements[unitName]
-	local reqText = requirement.Building
-	if requirement.Upgrade then
-		reqText = reqText .. " + rech. " .. requirement.Upgrade
-	end
-
-	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, -6, 0, 62)
-	row.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
-	row.BorderSizePixel = 0
-	local rowCorner = Instance.new("UICorner")
-	rowCorner.CornerRadius = UDim.new(0, 8)
-	rowCorner.Parent = row
-	row.Parent = militaryScroll
-
-	local info = makeLabel(row, unitDisplay[unitName] .. " — " .. formatNumber(def.Price) .. "$\nPuissance " .. def.Power .. " | " .. reqText, UDim2.new(1, -130, 1, -6), UDim2.new(0, 6, 0, 3), {
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextScaled = false,
-		TextSize = 12,
-		Font = Enum.Font.Gotham,
-	})
-	info.ZIndex = 11
-
-	local stat = leaderstats:WaitForChild(unitName)
-	local owned = makeLabel(row, "Possedes : " .. stat.Value .. "/" .. (Config.UnitCaps[unitName] or 100), UDim2.new(1, -130, 0, 14), UDim2.new(0, 6, 1, -16), {
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextScaled = false,
-		TextSize = 11,
-		TextColor3 = Color3.fromRGB(150, 220, 150),
-	})
-	owned.ZIndex = 11
-	stat.Changed:Connect(function(value)
-		owned.Text = "Possedes : " .. value .. "/" .. (Config.UnitCaps[unitName] or 100)
-	end)
-	refreshSquads()
-
-	local buyOne = makeButton(row, "x1", UDim2.new(0, 52, 0, 26), UDim2.new(1, -116, 0, 6), Color3.fromRGB(40, 170, 70))
-	buyOne.ZIndex = 11
-	buyOne.TextSize = 13
-	buyOne.MouseButton1Click:Connect(function()
-		ArmyRequest:FireServer(unitName, 1)
-	end)
-	local buyTen = makeButton(row, "x10", UDim2.new(0, 52, 0, 26), UDim2.new(1, -58, 0, 6), Color3.fromRGB(40, 140, 110))
-	buyTen.ZIndex = 11
-	buyTen.TextSize = 13
-	buyTen.MouseButton1Click:Connect(function()
-		ArmyRequest:FireServer(unitName, 10)
-	end)
-end
-
-makeLabel(militaryScroll, "RECRUTEMENT RAPIDE", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
-	TextColor3 = Color3.fromRGB(140, 190, 255),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextScaled = false,
-	TextSize = 14,
-})
-
-local recruitButtons = {
-	{ "+10 soldats (500$)", "Soldier", 10 },
-	{ "+50 soldats (2500$)", "Soldier", 50 },
-	{ "+1 tank (400$)", "Tank", 1 },
-	{ "+5 tanks (2000$)", "Tank", 5 },
-	{ "+1 helico (1000$)", "Heli", 1 },
-	{ "+1 jet (2500$)", "Jet", 1 },
-	{ "+1 artillerie (1500$)", "Artillery", 1 },
-	{ "+1 sous-marin (3000$)", "Submarine", 1 },
-	{ "+1 navire (5000$)", "Warship", 1 },
-	{ "+1 general (10000$)", "General", 1 },
-	{ "+10 mercenaires (400$)", "Mercenary", 10 },
-}
-for _, item in ipairs(recruitButtons) do
-	local button = makeButton(militaryScroll, item[1], UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), Color3.fromRGB(70, 100, 150))
-	button.TextSize = 14
-	button.MouseButton1Click:Connect(function()
-		ArmyRequest:FireServer(item[2], item[3])
-	end)
-end
-
-makeLabel(militaryScroll, "ATTAQUER", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
-	TextColor3 = Color3.fromRGB(255, 140, 140),
-	TextXAlignment = Enum.TextXAlignment.Left,
-	TextScaled = false,
-	TextSize = 14,
-})
-
-if Config.BotCity and Config.BotCity.Enabled then
-	for _, botDef in ipairs(Config.Bots or {}) do
-		local botAttackButton = makeButton(militaryScroll, "Attaquer " .. botDef.Name .. " (" .. botDef.Personality .. ")", UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), Color3.fromRGB(200, 120, 40))
-		botAttackButton.TextSize = 14
-		botAttackButton.MouseButton1Click:Connect(function()
-			AttackRequest:FireServer(botDef.Name)
+for _, unitName in pairs(Config.UnitStats) do
+	local stat = leaderstats:FindFirstChild(unitName)
+	if stat then
+		stat.Changed:Connect(function()
+			refreshSquads()
 		end)
 	end
 end
@@ -6518,47 +6510,27 @@ local targetCorner = Instance.new("UICorner")
 targetCorner.CornerRadius = UDim.new(0, 6)
 targetCorner.Parent = targetBox
 targetBox.Parent = militaryScroll
-local specialDefs = {
-	{ "Espion (2000$)", "Spy", Color3.fromRGB(90, 90, 140) },
-	{ "Saboteur (3000$)", "Sabotage", Color3.fromRGB(140, 90, 50) },
-}
-for _, sdef in ipairs(specialDefs) do
-	local button = makeButton(militaryScroll, sdef[1], UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), sdef[3])
-	button.TextSize = 14
-	button.MouseButton1Click:Connect(function()
-		local target = targetBox.Text
-		if target == "" then
-			infoLabel.Text = "Ecris le nom de la cible dans la case !"
-			return
-		end
-		AttackRequest:FireServer(sdef[2], target)
-	end)
-end
-
-local playerList = makeScroll(militaryScroll, UDim2.new(0, 0, 0, 0), UDim2.new(1, -6, 0, 90))
-local playerListLayout = Instance.new("UIListLayout")
-playerListLayout.Padding = UDim.new(0, 6)
-playerListLayout.Parent = playerList
-
-local function refreshPlayerList()
-	for _, child in ipairs(playerList:GetChildren()) do
-		if child:IsA("TextButton") then
-			child:Destroy()
-		end
-	end
-	for _, other in ipairs(Players:GetPlayers()) do
-		if other ~= player then
-			local row = makeButton(playerList, "Attaquer " .. other.Name, UDim2.new(1, -6, 0, 28), UDim2.new(0, 0, 0, 0), Color3.fromRGB(150, 60, 60))
-			row.TextSize = 14
-			row.MouseButton1Click:Connect(function()
-				AttackRequest:FireServer(other.Name)
-			end)
-		end
-	end
-end
-Players.PlayerAdded:Connect(refreshPlayerList)
-Players.PlayerRemoving:Connect(refreshPlayerList)
-refreshPlayerList()
+-- ============ ORDRES DE DEPLACEMENT (V16.6) ============
+makeLabel(militaryScroll, "ORDRES (deplacer tes escouades)", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
+	TextColor3 = Color3.fromRGB(120, 255, 160),
+	TextXAlignment = Enum.TextXAlignment.Left,
+	TextScaled = false,
+	TextSize = 14,
+})
+local orderMoveBtn = makeButton(militaryScroll, "ORDRE : AVANCER (clique sur le sol)", UDim2.new(1, -6, 0, 34), UDim2.new(0, 0, 0, 0), Color3.fromRGB(50, 150, 80))
+orderMoveBtn.TextSize = 13
+orderMoveBtn.MouseButton1Click:Connect(function()
+	orderMode = "Move"
+	militaryWindow.Visible = false
+	openWindow = nil
+	infoLabel.Text = "ORDRE : clique sur le sol, tes escouades iront la-bas (fanion vert) !"
+end)
+local orderBackBtn = makeButton(militaryScroll, "ORDRE : RETOUR AUX POSTES", UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), Color3.fromRGB(90, 90, 110))
+orderBackBtn.TextSize = 13
+orderBackBtn.MouseButton1Click:Connect(function()
+	ArmyRequest:FireServer("Return")
+	infoLabel.Text = "Tes unites retournent a leurs postes."
+end)
 
 -- V16.5 : section missiles (uniquement avec un silo)
 local missileSiloLabel = makeLabel(militaryScroll, "SILOS A MISSILES : 0", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
@@ -6604,7 +6576,6 @@ if refreshMissileUI then refreshMissileUI() end
 
 -- bouton MILITAIRE du bas
 militaryBtn.MouseButton1Click:Connect(function()
-	refreshPlayerList()
 	refreshSquads()
 	if refreshMissileUI then refreshMissileUI() end
 	toggleWindow(militaryWindow)
@@ -7466,6 +7437,9 @@ adminCodeButton.TextSize = 14
 
 local adminScroll = makeScroll(adminWindow, UDim2.new(0, 8, 0, 34), UDim2.new(1, -16, 1, -42))
 adminScroll.Visible = false
+local adminLayout = Instance.new("UIListLayout")
+adminLayout.Padding = UDim.new(0, 4)
+adminLayout.Parent = adminScroll
 local lastCategory = nil
 for _, cmd in ipairs(adminCommandList) do
 	if cmd[2] ~= lastCategory then
@@ -7807,13 +7781,14 @@ UserInputService.InputBegan:Connect(function(input, processed)
 		end
 		buildMode = nil
 		selectedName = nil
+		orderMode = nil
 		refreshCardColors()
-		infoLabel.Text = "Choisis un batiment dans l'INVENTAIRE, puis ACHETER, et clique sur ta parcelle."
+		infoLabel.Text = "Ouvre ACHETER pour acheter un batiment, puis INVENTAIRE pour le poser."
 		return
 	end
 
 	if processed then return end
-	if not buildMode then return end
+	if not buildMode and not orderMode then return end
 	if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
 		return
 	end
@@ -7827,6 +7802,13 @@ UserInputService.InputBegan:Connect(function(input, processed)
 
 	local result = workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
 	if not result then return end
+
+	if orderMode == "Move" then
+		orderMode = nil
+		ArmyRequest:FireServer("Move", result.Position.X, result.Position.Z)
+		infoLabel.Text = "Ordre envoye : tes escouades avancent vers le fanion vert !"
+		return
+	end
 
 	local folder = result.Instance:FindFirstAncestorOfClass("Folder")
 	if not folder or folder.Name ~= "Plot_" .. player.Name then

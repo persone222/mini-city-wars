@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v16.5
+# Mini City Wars (Roblox) — v16.6
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -36,6 +36,24 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 - **Evenements saisonniers** : Halloween (octobre), Noel (decembre), Paques (avril)
 - **Meteorites** a collecter, **tresor hebdomadaire**, **code limite** V13BONUS
 - **Boutique** de cosmetiques (fenetre BOUTIQUE)
+
+## Nouveautes v16.6 (admin repare, routes, ordres militaires)
+
+- **Panneau ADMIN repare** : les 100 commandes etaient empilees au meme endroit (invisible) a cause d'un
+  bug de layout -> maintenant elles s'affichent en liste apres avoir entre le code.
+- **DISPOSITION reparee** : meme bug, les 3 boutons (DEMOLIR / ROUTE / EAU) etaient superposes ->
+  les 3 sont maintenant cliquables. Construis tes routes et plans d'eau !
+- **MILITAIRE refait** : le bouton sert maintenant UNIQUEMENT a donner des ordres :
+  - **ORDRE : AVANCER** -> clique sur le sol, un fanion vert apparait et tes escouades y marchent
+    (elles continuent a tirer sur les ennemis sur le chemin) ;
+  - **ORDRE : RETOUR AUX POSTES** -> tes soldats regagnent leur garnison.
+  - Toujours dedans : tes 6 escouades, les munitions, et les missiles (avec silo obligatoire).
+- **Plus d'achat d'unites** : tu gagnes maintenant des soldats en construisant des batiments militaires
+  (Caserne +5, Caserne 2 +8, Bunker +4, Tour de defense +3, Prison +3, Radar +3, Antenne +2,
+  Usine de tanks +2 tanks, Heliport +1 helico, Aeroport +1 jet, DefenseAA +4, Silo +2,
+  Centre de commandement +6). Demolir un batiment militaire retire ses unites.
+
+Badge en bas a droite : **v16.6**.
 
 ## Nouveautes v16.5 (inventaire, disposition, escouades, missiles)
 

@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v16.6
+# Mini City Wars (Roblox) — v16.7
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -9,6 +9,23 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 2. Ouvre **Roblox Studio**
 3. Menu **File > Open from File...** et selectionne `MiniCityWars.rbxlx`
 4. **F5** pour tester en solo, ou **File > Publish to Roblox** pour jouer a plusieurs
+
+## Nouveautes v16.7
+
+### Code admin corrige
+- Le code du panneau ADMIN est maintenant **Mmmmm@19Lllll@14** (sans etoile au debut)
+
+### Fin du bonus "batiment militaire"
+- Construire un batiment militaire ne donne **plus d'unites gratuites**
+- Tes soldats viennent des garnisons de tes batiments militaires (ils defendent et se battent) et des commandes admin
+- Le bouton MILITAIRE reste dedie aux **ordres de deplacement** (AVANCER / RETOUR AUX POSTES) et aux missiles
+
+### Categories dans ACHETER
+- La page ACHETER a maintenant 5 onglets : **TOUS / MILITAIRE / CIVILE / BUREAU / DIVERS**
+- MILITAIRE : casernes, usines de chars, silos de missiles, defenses AA, radar, bunker, prison...
+- CIVILE : maisons, hopitaux, ecoles, magasins, restos, loisirs...
+- BUREAU : usines, centrales, banque, mines, imprimerie, studio TV...
+- DIVERS : routes, parcs, fontaines, statue, pont, cascade, eau
 
 ## Nouveautes v13
 

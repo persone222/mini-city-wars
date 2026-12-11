@@ -108,53 +108,62 @@ Config.SurrenderPrice = 3000
 
 Config.Buildings = {
 	Road = {
+		Category = "DIVERS",
 		Price = 25,
 		NeedsRoad = false,
 		Desc = "Relie tes batiments",
 	},
 	SmallHouse = {
+		Category = "CIVILE",
 		Price = 100,
 		Population = 5,
 		NeedsRoad = true,
 		Desc = "+5 population",
 	},
 	Apartment = {
+		Category = "CIVILE",
 		Price = 500,
 		Population = 15,
 		NeedsRoad = true,
 		Desc = "+15 population",
 	},
 	Cafe = {
+		Category = "CIVILE",
 		Price = 150,
 		Income = 5,
 		NeedsRoad = true,
 		Desc = "+5$ par cycle",
 	},
 	Supermarket = {
+		Category = "CIVILE",
 		Price = 600,
 		Income = 20,
 		NeedsRoad = true,
 		Desc = "+20$ par cycle",
 	},
 	Park = {
+		Category = "DIVERS",
 		Price = 200,
 		IncomePct = 0.03,
 		NeedsRoad = true,
 		Desc = "+3% revenus",
 	},
 	Hospital = {
+		Category = "CIVILE",
 		Price = 900,
 		Population = 10,
 		NeedsRoad = true,
 		Desc = "+10 population",
 	},
 	Factory = {
+		Category = "BUREAU",
 		Price = 400,
 		Income = 15,
 		NeedsRoad = true,
 		Desc = "+15$ par cycle",
 	},
 	PowerPlant = {
+		Category = "BUREAU",
 		Price = 900,
 		IncomeBoost = 0.10,
 		EnergyProd = 10,
@@ -162,34 +171,40 @@ Config.Buildings = {
 		Desc = "+10% revenus, +10 energie",
 	},
 	Lab = {
+		Category = "BUREAU",
 		Price = 700,
 		Research = 1,
 		NeedsRoad = true,
 		Desc = "+1 recherche / 5s",
 	},
 	Barracks = {
+		Category = "MILITAIRE",
 		Garrison = "Commun",
 		Price = 300,
 		NeedsRoad = true,
 		Desc = "Debloque les soldats",
 	},
 	TankFactory = {
+		Category = "MILITAIRE",
 		Garrison = "Epique",
 		Price = 1500,
 		NeedsRoad = true,
 		Desc = "Usine de tanks",
 	},
 	Heliport = {
+		Category = "MILITAIRE",
 		Price = 1200,
 		NeedsRoad = true,
 		Desc = "Debloque les helicos",
 	},
 	Airport = {
+		Category = "MILITAIRE",
 		Price = 3000,
 		NeedsRoad = true,
 		Desc = "Debloque les jets",
 	},
 	DefenseTower = {
+		Category = "MILITAIRE",
 		Garrison = "Rare",
 		Price = 800,
 		Defense = 30,
@@ -197,6 +212,7 @@ Config.Buildings = {
 		Desc = "+30 defense",
 	},
 	Stadium = {
+		Category = "CIVILE",
 		Price = 2500,
 		IncomePct = 0.05,
 		CostWood = 6,
@@ -204,36 +220,42 @@ Config.Buildings = {
 		Desc = "+5% revenus (bonheur)",
 	},
 	School = {
+		Category = "CIVILE",
 		Price = 1200,
 		Research = 2,
 		NeedsRoad = true,
 		Desc = "+2 recherche / cycle",
 	},
 	University = {
+		Category = "CIVILE",
 		Price = 3500,
 		CostWood = 8,
 		NeedsRoad = true,
 		Desc = "Recherche x2 (avec Ecole)",
 	},
 	FireStation = {
+		Category = "CIVILE",
 		Price = 1500,
 		FireProtection = true,
 		NeedsRoad = true,
 		Desc = "-50% degats des evenements",
 	},
 	PoliceStation = {
+		Category = "CIVILE",
 		Price = 1800,
 		PoliceProtection = true,
 		NeedsRoad = true,
 		Desc = "Protege des pillards",
 	},
 	Bank = {
+		Category = "BUREAU",
 		Price = 4000,
 		BankBoost = 0.10,
 		NeedsRoad = true,
 		Desc = "+10% revenus, cible des attaques",
 	},
 	Seaport = {
+		Category = "BUREAU",
 		Price = 5000,
 		Trade = 8,
 		CostWood = 5,
@@ -241,18 +263,21 @@ Config.Buildings = {
 		Desc = "+8$/cycle par allie",
 	},
 	CivilAirport = {
+		Category = "BUREAU",
 		Price = 4500,
 		Income = 25,
 		NeedsRoad = true,
 		Desc = "Tourisme : +25$/cycle",
 	},
 	Church = {
+		Category = "CIVILE",
 		Price = 1000,
 		IncomePct = 0.02,
 		NeedsRoad = true,
 		Desc = "+2% revenus (bonheur)",
 	},
 	Mall = {
+		Category = "CIVILE",
 		Price = 3000,
 		Income = 30,
 		WeekendBoost = true,
@@ -260,6 +285,7 @@ Config.Buildings = {
 		Desc = "+30$, x1.5 le week-end",
 	},
 	Farm = {
+		Category = "CIVILE",
 		Price = 700,
 		Food = 30,
 		FoodProd = 3,
@@ -267,12 +293,14 @@ Config.Buildings = {
 		Desc = "+30 soldats max, +3 nourriture",
 	},
 	GasStation = {
+		Category = "CIVILE",
 		Price = 900,
 		TankDiscount = 0.25,
 		NeedsRoad = true,
 		Desc = "Prix des tanks -25%",
 	},
 	Hotel = {
+		Category = "CIVILE",
 		Price = 2200,
 		HotelIncome = true,
 		CostWood = 5,
@@ -280,6 +308,7 @@ Config.Buildings = {
 		Desc = "Revenus selon population",
 	},
 	Museum = {
+		Category = "CIVILE",
 		Price = 2600,
 		Research = 1,
 		CostWood = 5,
@@ -287,6 +316,7 @@ Config.Buildings = {
 		Desc = "+1 recherche / cycle",
 	},
 	Barracks2 = {
+		Category = "MILITAIRE",
 		Garrison = "Commun",
 		Price = 2000,
 		SoldierCap = 100,
@@ -294,18 +324,21 @@ Config.Buildings = {
 		Desc = "+100 soldats max",
 	},
 	GoldMine = {
+		Category = "BUREAU",
 		Price = 8000,
 		Income = 80,
 		NeedsRoad = true,
 		Desc = "+80$/cycle (cher)",
 	},
 	Sawmill = {
+		Category = "BUREAU",
 		Price = 1100,
 		Wood = 2,
 		NeedsRoad = true,
 		Desc = "+2 bois / cycle",
 	},
 	Dam = {
+		Category = "BUREAU",
 		Price = 9000,
 		IncomeBoost = 0.20,
 		EnergyProd = 25,
@@ -314,6 +347,7 @@ Config.Buildings = {
 		Desc = "+20% revenus, +25 energie",
 	},
 	WindTurbine = {
+		Category = "BUREAU",
 		Price = 600,
 		IncomeBoost = 0.03,
 		EnergyProd = 4,
@@ -321,6 +355,7 @@ Config.Buildings = {
 		Desc = "+3% revenus, +4 energie",
 	},
 	Radar = {
+		Category = "MILITAIRE",
 		Garrison = "Epique",
 		Price = 2500,
 		AntiMissile = true,
@@ -329,6 +364,7 @@ Config.Buildings = {
 		Desc = "50% chance d'intercepter un missile",
 	},
 	Bunker = {
+		Category = "MILITAIRE",
 		Garrison = "Rare",
 		Price = 3500,
 		MoneyProtection = true,
@@ -337,12 +373,14 @@ Config.Buildings = {
 		Desc = "-50% argent pille",
 	},
 	Cascade = {
+		Category = "DIVERS",
 		Price = 1200,
 		Income = 2,
 		NeedsRoad = false,
 		Desc = "Cascade artificielle, decor + bonheur",
 	},
 	Zoo = {
+		Category = "CIVILE",
 		Price = 6000,
 		Income = 14,
 		EnergyUse = 2,
@@ -350,6 +388,7 @@ Config.Buildings = {
 		Desc = "Animaux : gros revenus touristiques",
 	},
 	Aquarium = {
+		Category = "CIVILE",
 		Price = 5000,
 		Income = 12,
 		EnergyUse = 2,
@@ -357,54 +396,63 @@ Config.Buildings = {
 		Desc = "Revenus touristiques",
 	},
 	Cinema = {
+		Category = "CIVILE",
 		Price = 4000,
 		Income = 10,
 		NeedsRoad = true,
 		Desc = "Seances de cine a gogo",
 	},
 	Bowling = {
+		Category = "CIVILE",
 		Price = 3200,
 		Income = 8,
 		NeedsRoad = true,
 		Desc = "Divertissement populaire",
 	},
 	Piscine = {
+		Category = "CIVILE",
 		Price = 2500,
 		Income = 6,
 		NeedsRoad = true,
 		Desc = "Piscine municipale",
 	},
 	Bibliotheque = {
+		Category = "CIVILE",
 		Price = 2000,
 		Research = true,
 		NeedsRoad = true,
 		Desc = "+recherche par cycle",
 	},
 	FireStation2 = {
+		Category = "CIVILE",
 		Price = 2200,
 		FireProtection = true,
 		NeedsRoad = true,
 		Desc = "Grande caserne : -50% degats d'evenements",
 	},
 	Cimetiere = {
+		Category = "CIVILE",
 		Price = 800,
 		Income = 3,
 		NeedsRoad = false,
 		Desc = "+bonheur (etrangement paisible)",
 	},
 	Creche = {
+		Category = "CIVILE",
 		Price = 1500,
 		Population = 8,
 		NeedsRoad = true,
 		Desc = "+8 population (naissances !)",
 	},
 	Tribunal = {
+		Category = "CIVILE",
 		Price = 3500,
 		PoliceProtection = true,
 		NeedsRoad = true,
 		Desc = "Reduit la criminalite (protection pillards)",
 	},
 	Prison = {
+		Category = "MILITAIRE",
 		Garrison = "Rare",
 		Price = 4500,
 		PoliceProtection = true,
@@ -413,12 +461,14 @@ Config.Buildings = {
 		Desc = "Emprisonne les pillards + petit revenu",
 	},
 	Mairie = {
+		Category = "BUREAU",
 		Price = 6000,
 		IncomePct = 0.05,
 		NeedsRoad = true,
 		Desc = "Decrets : +5% revenus",
 	},
 	MegaHopital = {
+		Category = "CIVILE",
 		Price = 9000,
 		Population = 30,
 		EnergyUse = 3,
@@ -426,6 +476,7 @@ Config.Buildings = {
 		Desc = "+30 population !",
 	},
 	GratteCiel = {
+		Category = "CIVILE",
 		Price = 15000,
 		Income = 40,
 		Population = 25,
@@ -434,12 +485,14 @@ Config.Buildings = {
 		Desc = "Luxe : revenu enorme +25 pop",
 	},
 	TourObservation = {
+		Category = "CIVILE",
 		Price = 3000,
 		Income = 4,
 		NeedsRoad = true,
 		Desc = "Vue panoramique sur toute la ville",
 	},
 	AntenneRadio = {
+		Category = "MILITAIRE",
 		Garrison = "Rare",
 		Price = 2500,
 		ArmyBoost = 0.03,
@@ -447,6 +500,7 @@ Config.Buildings = {
 		Desc = "+3% puissance d'armee (moral !)",
 	},
 	Satellite = {
+		Category = "MILITAIRE",
 		Price = 7000,
 		Research = true,
 		EnergyUse = 3,
@@ -454,6 +508,7 @@ Config.Buildings = {
 		Desc = "Communication : +recherche par cycle",
 	},
 	UsineMissiles = {
+		Category = "MILITAIRE",
 		Garrison = "Epique",
 		Price = 8000,
 		MissileFactory = true,
@@ -462,6 +517,7 @@ Config.Buildings = {
 		Desc = "-1 munition par missile (min. 3)",
 	},
 	CentreCommandement = {
+		Category = "MILITAIRE",
 		Garrison = "Legendaire",
 		Price = 10000,
 		ArmyBoost = 0.05,
@@ -470,12 +526,14 @@ Config.Buildings = {
 		Desc = "+5% puissance d'armee",
 	},
 	DepotMunitions = {
+		Category = "MILITAIRE",
 		Price = 2000,
 		AmmoProd = 2,
 		NeedsRoad = true,
 		Desc = "+2 munitions gratuites par cycle",
 	},
 	Raffinerie = {
+		Category = "BUREAU",
 		Price = 5500,
 		Income = 12,
 		EnergyUse = 3,
@@ -483,12 +541,14 @@ Config.Buildings = {
 		Desc = "Petrole : gros revenus",
 	},
 	FermeSolaire = {
+		Category = "BUREAU",
 		Price = 3000,
 		EnergyProd = 8,
 		NeedsRoad = false,
 		Desc = "+8 energie propre",
 	},
 	Recyclage = {
+		Category = "BUREAU",
 		Price = 2800,
 		Income = 7,
 		EnergyUse = 1,
@@ -496,47 +556,55 @@ Config.Buildings = {
 		Desc = "Transforme les dechets en argent",
 	},
 	Decharge = {
+		Category = "BUREAU",
 		Price = 1200,
 		Income = 8,
 		NeedsRoad = false,
 		Desc = "Argent sale... mais de l'argent",
 	},
 	MarchePuces = {
+		Category = "CIVILE",
 		Price = 900,
 		Income = 4,
 		NeedsRoad = true,
 		Desc = "Petit revenu frequent",
 	},
 	Serre = {
+		Category = "CIVILE",
 		Price = 1800,
 		FoodProd = true,
 		NeedsRoad = true,
 		Desc = "Nourriture hors-saison (+3/cycle)",
 	},
 	ChateauEau = {
+		Category = "CIVILE",
 		Price = 1600,
 		Income = 2,
 		NeedsRoad = false,
 		Desc = "Eau pour tous les citoyens",
 	},
 	Fontaine = {
+		Category = "DIVERS",
 		Price = 1000,
 		Income = 1,
 		NeedsRoad = false,
 		Desc = "Bonheur des passants",
 	},
 	Statue = {
+		Category = "DIVERS",
 		Price = 5000,
 		ArmyBoost = 0.03,
 		NeedsRoad = false,
 		Desc = "Ta statue ! +3% moral de l'armee",
 	},
 	PontDeco = {
+		Category = "DIVERS",
 		Price = 700,
 		NeedsRoad = false,
 		Desc = "Pont decoratif pur",
 	},
 	ParcAttractions = {
+		Category = "CIVILE",
 		Price = 12000,
 		Income = 30,
 		EnergyUse = 4,
@@ -544,48 +612,56 @@ Config.Buildings = {
 		Desc = "Montagnes russes : tres gros revenus",
 	},
 	Manege = {
+		Category = "CIVILE",
 		Price = 2600,
 		Income = 6,
 		NeedsRoad = true,
 		Desc = "Tournez tournez petits chevaux",
 	},
 	Restaurant = {
+		Category = "CIVILE",
 		Price = 4800,
 		Income = 12,
 		NeedsRoad = true,
 		Desc = "Gastronomie de luxe",
 	},
 	Kebab = {
+		Category = "CIVILE",
 		Price = 600,
 		Income = 3,
 		NeedsRoad = true,
 		Desc = "Pas cher, populaire, indispensable",
 	},
 	Pizzeria = {
+		Category = "CIVILE",
 		Price = 800,
 		Income = 4,
 		NeedsRoad = true,
 		Desc = "Livraison rapide garantie",
 	},
 	Boulangerie = {
+		Category = "CIVILE",
 		Price = 500,
 		Income = 3,
 		NeedsRoad = true,
 		Desc = "Baguettes chaudes chaque matin",
 	},
 	MagasinMeubles = {
+		Category = "CIVILE",
 		Price = 1400,
 		Income = 5,
 		NeedsRoad = true,
 		Desc = "Meubles et bricolage",
 	},
 	Imprimerie = {
+		Category = "BUREAU",
 		Price = 1700,
 		Income = 4,
 		NeedsRoad = true,
 		Desc = "Publicite : tes quetes vont plus vite (theme)",
 	},
 	StudioTV = {
+		Category = "BUREAU",
 		Price = 7500,
 		Income = 16,
 		EnergyUse = 3,
@@ -593,12 +669,14 @@ Config.Buildings = {
 		Desc = "Publicite TV = gros revenus",
 	},
 	SiloMissile = {
+		Category = "MILITAIRE",
 		Price = 25000,
 		EnergyUse = 4,
 		NeedsRoad = true,
 		Desc = "Silo : permet d'envoyer des missiles",
 	},
 	DefenseAA = {
+		Category = "MILITAIRE",
 		Garrison = "Rare",
 		Price = 12000,
 		AntiMissile = true,
@@ -607,6 +685,7 @@ Config.Buildings = {
 		Desc = "Defense antiaerienne : intercepte les missiles",
 	},
 	Water = {
+		Category = "DIVERS",
 		Price = 50,
 		Desc = "Plan d'eau decoratif",
 	},
@@ -715,7 +794,7 @@ Config.Missions = {
 Config.MissionsPerPlayer = 3
 
 -- ============ V15 : CODE ADMIN, RARETES MILITAIRES, PACKS BOUTIQUE ============
-Config.AdminCode = "*Mmmmm@19Lllll@14"
+Config.AdminCode = "Mmmmm@19Lllll@14"
 
 Config.Rarities = {
 	{ Name = "Commun", HP = 100, Damage = 10, FireInterval = 4, Respawn = 15, Color = { 180, 180, 180 } },
@@ -2747,22 +2826,6 @@ local function createBots()
 	end
 end
 
-local MILITARY_GIFT = {
-	Barracks = { Soldier = 5 },
-	Barracks2 = { Soldier = 8 },
-	DefenseTower = { Soldier = 3 },
-	Bunker = { Soldier = 4 },
-	Prison = { Soldier = 3 },
-	AntenneRadio = { Soldier = 2 },
-	Radar = { Soldier = 3 },
-	TankFactory = { Tank = 2 },
-	Heliport = { Heli = 1 },
-	Airport = { Jet = 1 },
-	DefenseAA = { Soldier = 4 },
-	SiloMissile = { Soldier = 2 },
-	CentreCommandement = { Soldier = 6 },
-}
-
 BuildRequest.OnServerEvent:Connect(function(player, name, gx, gz)
 	local data = plots[player]
 	if not data then return end
@@ -2793,15 +2856,6 @@ BuildRequest.OnServerEvent:Connect(function(player, name, gx, gz)
 				local pop = getStat(player, "Population")
 				if pop then
 					pop.Value = math.max(0, pop.Value - def.Population)
-				end
-			end
-			local gift = MILITARY_GIFT[existing]
-			if gift then
-				for unitName, cnt in pairs(gift) do
-					local stat = getStat(player, unitName)
-					if stat then
-						stat.Value = math.max(0, stat.Value - cnt)
-					end
 				end
 			end
 		end
@@ -2844,20 +2898,6 @@ BuildRequest.OnServerEvent:Connect(function(player, name, gx, gz)
 	end
 	placeBuilding(player, data, def, gx, gz, name)
 	sendInventory(player)
-	local gift = MILITARY_GIFT[name]
-	if gift then
-		local gotParts = {}
-		for unitName, cnt in pairs(gift) do
-			local stat = getStat(player, unitName)
-			if stat then
-				stat.Value = stat.Value + cnt
-				table.insert(gotParts, "+" .. cnt .. " " .. unitName)
-			end
-		end
-		if #gotParts > 0 then
-			notify(player, name .. " (batiment militaire) : " .. table.concat(gotParts, ", ") .. " !")
-		end
-	end
 	progressQuest(player, data, "Build", 1)
 	if name ~= "Road" then
 		data.stats.Built = (data.stats.Built or 0) + 1
@@ -5851,7 +5891,7 @@ versionLabel.Size = UDim2.new(0, 120, 0, 16)
 versionLabel.Position = UDim2.new(1, -126, 1, -20)
 versionLabel.BackgroundTransparency = 0.5
 versionLabel.BackgroundColor3 = Color3.new(0, 0, 0)
-versionLabel.Text = "MiniCityWars v16.6"
+versionLabel.Text = "MiniCityWars v16.7"
 versionLabel.TextColor3 = Color3.fromRGB(160, 220, 255)
 versionLabel.TextSize = 11
 versionLabel.Font = Enum.Font.GothamBold
@@ -6208,7 +6248,7 @@ end)
 
 -- ============ PAGE TOUS LES BATIMENTS (V15) ============
 local inventoryWindow, inventoryClose = makeWindow("TOUS LES BATIMENTS", 500, 400)
-local cardGrid = makeScroll(inventoryWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
+local cardGrid = makeScroll(inventoryWindow, UDim2.new(0, 8, 0, 60), UDim2.new(1, -16, 1, -68))
 local gridLayout = Instance.new("UIGridLayout")
 gridLayout.CellSize = UDim2.new(0, 170, 0, 62)
 gridLayout.CellPadding = UDim2.new(0, 8, 0, 8)
@@ -6279,6 +6319,45 @@ for _, name in ipairs(Config.BuildingOrder) do
 	end)
 	cardButtons[name] = button
 end
+
+-- ============ V16.7 : CATEGORIES DANS ACHETER ============
+local currentCategory = "TOUS"
+local categoryButtons = {}
+local categoryTabColor = {
+	TOUS = Color3.fromRGB(90, 140, 220),
+	MILITAIRE = Color3.fromRGB(70, 120, 70),
+	CIVILE = Color3.fromRGB(200, 140, 60),
+	BUREAU = Color3.fromRGB(120, 120, 140),
+	DIVERS = Color3.fromRGB(150, 100, 160),
+}
+local function refreshCategoryCards()
+	for name, button in pairs(cardButtons) do
+		local def = Config.Buildings[name]
+		local show = (currentCategory == "TOUS") or (def and def.Category == currentCategory)
+		button.Visible = show
+	end
+	for cat, btn in pairs(categoryButtons) do
+		if cat == currentCategory then
+			btn.BackgroundColor3 = Color3.fromRGB(255, 220, 90)
+			btn.TextColor3 = Color3.fromRGB(30, 30, 30)
+		else
+			btn.BackgroundColor3 = categoryTabColor[cat]
+			btn.TextColor3 = Color3.new(1, 1, 1)
+		end
+	end
+end
+local tabNames = { "TOUS", "MILITAIRE", "CIVILE", "BUREAU", "DIVERS" }
+for i, cat in ipairs(tabNames) do
+	local btn = makeButton(inventoryWindow, cat, UDim2.new(0, 88, 0, 22), UDim2.new(0, 8 + (i - 1) * 97, 0, 30), categoryTabColor[cat])
+	btn.TextSize = 12
+	btn.MouseButton1Click:Connect(function()
+		currentCategory = cat
+		refreshCategoryCards()
+		playSound("rbxasset://sounds/electronicpingshort.wav")
+	end)
+	categoryButtons[cat] = btn
+end
+refreshCategoryCards()
 
 -- ============ V16.5 : FENETRE INVENTAIRE ============
 local invWindow, invClose = makeWindow("INVENTAIRE", 360, 380)

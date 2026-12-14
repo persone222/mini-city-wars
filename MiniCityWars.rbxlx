@@ -4447,6 +4447,11 @@ local function runRandomEvent(forced)
 	runEventByName(Config.Events[math.random(1, #Config.Events)])
 end
 
+-- V16.8 : FIX IMPORTANT - adminCommands et adminCustom doivent etre declarees
+-- AVANT le handler, sinon le handler lit une variable globale vide et toutes
+-- les commandes du panneau admin plantent silencieusement.
+local adminCommands = {}
+local adminCustom = {}
 AdminRequest.OnServerEvent:Connect(function(player, action, amount)
 	if action == "Code" then
 		if tostring(amount) == tostring(Config.AdminCode) then
@@ -4500,8 +4505,6 @@ AdminRequest.OnServerEvent:Connect(function(player, action, amount)
 end)
 
 -- ============ V15 : 100 COMMANDES ADMIN ============
-local adminCommands = {}
-local adminCustom = {}
 local function reg(key, desc, fn)
 	adminCommands[key] = { Desc = desc, Run = fn }
 end
@@ -5891,7 +5894,7 @@ versionLabel.Size = UDim2.new(0, 120, 0, 16)
 versionLabel.Position = UDim2.new(1, -126, 1, -20)
 versionLabel.BackgroundTransparency = 0.5
 versionLabel.BackgroundColor3 = Color3.new(0, 0, 0)
-versionLabel.Text = "MiniCityWars v16.7"
+versionLabel.Text = "MiniCityWars v16.8"
 versionLabel.TextColor3 = Color3.fromRGB(160, 220, 255)
 versionLabel.TextSize = 11
 versionLabel.Font = Enum.Font.GothamBold
@@ -5938,7 +5941,7 @@ local function makePanel(parent, size, position)
 	frame.Size = size
 	frame.Position = position
 	frame.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
-	frame.BackgroundTransparency = 0.25
+	frame.BackgroundTransparency = 0
 	frame.BorderSizePixel = 0
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, 10)
@@ -6308,7 +6311,7 @@ end
 
 for _, name in ipairs(Config.BuildingOrder) do
 	local def = Config.Buildings[name]
-	local button = makeButton(cardGrid, name .. "\n" .. formatNumber(def.Price) .. "$\n" .. (def.Desc or ""), UDim2.new(0, 170, 0, 62), UDim2.new(0, 0, 0, 0), cardColors[name] or Color3.fromRGB(100, 100, 100))
+	local button = makeButton(cardGrid, name .. "\n" .. (def.Category or "DIVERS") .. " | " .. formatNumber(def.Price) .. "$\n" .. (def.Desc or ""), UDim2.new(0, 170, 0, 62), UDim2.new(0, 0, 0, 0), cardColors[name] or Color3.fromRGB(100, 100, 100))
 	button.TextSize = 13
 	button.TextScaled = false
 	button.TextWrapped = true
@@ -6320,44 +6323,57 @@ for _, name in ipairs(Config.BuildingOrder) do
 	cardButtons[name] = button
 end
 
--- ============ V16.7 : CATEGORIES DANS ACHETER ============
+-- ============ V16.7/V16.8 : CATEGORIES DANS ACHETER ============
+-- Toute la section est dans un do...end : aucune variable locale persistante
+-- au niveau racine (le client est proche de la limite de 200 locales de Luau).
+do
 local currentCategory = "TOUS"
-local categoryButtons = {}
-local categoryTabColor = {
-	TOUS = Color3.fromRGB(90, 140, 220),
-	MILITAIRE = Color3.fromRGB(70, 120, 70),
-	CIVILE = Color3.fromRGB(200, 140, 60),
-	BUREAU = Color3.fromRGB(120, 120, 140),
-	DIVERS = Color3.fromRGB(150, 100, 160),
-}
+local categoryBar = Instance.new("Frame")
+categoryBar.Size = UDim2.new(1, -16, 0, 24)
+categoryBar.Position = UDim2.new(0, 8, 0, 30)
+categoryBar.BackgroundTransparency = 1
+categoryBar.ZIndex = 12
+categoryBar.Parent = inventoryWindow
+local categoryBarLayout = Instance.new("UIListLayout")
+categoryBarLayout.FillDirection = Enum.FillDirection.Horizontal
+categoryBarLayout.Padding = UDim.new(0, 6)
+categoryBarLayout.Parent = categoryBar
 local function refreshCategoryCards()
-	for name, button in pairs(cardButtons) do
-		local def = Config.Buildings[name]
-		local show = (currentCategory == "TOUS") or (def and def.Category == currentCategory)
-		button.Visible = show
-	end
-	for cat, btn in pairs(categoryButtons) do
-		if cat == currentCategory then
-			btn.BackgroundColor3 = Color3.fromRGB(255, 220, 90)
-			btn.TextColor3 = Color3.fromRGB(30, 30, 30)
-		else
-			btn.BackgroundColor3 = categoryTabColor[cat]
-			btn.TextColor3 = Color3.new(1, 1, 1)
+	local colors = {
+		TOUS = Color3.fromRGB(90, 140, 220),
+		MILITAIRE = Color3.fromRGB(70, 120, 70),
+		CIVILE = Color3.fromRGB(200, 140, 60),
+		BUREAU = Color3.fromRGB(120, 120, 140),
+		DIVERS = Color3.fromRGB(150, 100, 160),
+	}
+	for _, child in ipairs(categoryBar:GetChildren()) do
+		if child:IsA("TextButton") then
+			if child.Text == currentCategory then
+				child.BackgroundColor3 = Color3.fromRGB(255, 220, 90)
+				child.TextColor3 = Color3.fromRGB(30, 30, 30)
+			else
+				child.BackgroundColor3 = colors[child.Text] or Color3.fromRGB(100, 100, 100)
+				child.TextColor3 = Color3.new(1, 1, 1)
+			end
 		end
 	end
+	for name, button in pairs(cardButtons) do
+		local def = Config.Buildings[name]
+		button.Visible = (currentCategory == "TOUS") or (def and def.Category == currentCategory)
+	end
 end
-local tabNames = { "TOUS", "MILITAIRE", "CIVILE", "BUREAU", "DIVERS" }
-for i, cat in ipairs(tabNames) do
-	local btn = makeButton(inventoryWindow, cat, UDim2.new(0, 88, 0, 22), UDim2.new(0, 8 + (i - 1) * 97, 0, 30), categoryTabColor[cat])
-	btn.TextSize = 12
+for _, cat in ipairs({ "TOUS", "MILITAIRE", "CIVILE", "BUREAU", "DIVERS" }) do
+	local btn = makeButton(categoryBar, cat, UDim2.new(0.2, -5, 1, 0), UDim2.new(0, 0, 0, 0), Color3.fromRGB(90, 140, 220))
+	btn.ZIndex = 12
+	btn.TextSize = 13
 	btn.MouseButton1Click:Connect(function()
 		currentCategory = cat
 		refreshCategoryCards()
 		playSound("rbxasset://sounds/electronicpingshort.wav")
 	end)
-	categoryButtons[cat] = btn
 end
 refreshCategoryCards()
+end
 
 -- ============ V16.5 : FENETRE INVENTAIRE ============
 local invWindow, invClose = makeWindow("INVENTAIRE", 360, 380)

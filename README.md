@@ -1,4 +1,4 @@
-# Mini City Wars (Roblox) — v16.8
+# Mini City Wars (Roblox) — v16.9
 
 Jeu de strategie/tycoon fait maison, inspire du concept de Mini City Wars :
 construis ta ville, fais tourner l'economie, recherche des technologies, recrute une armee et conquiers les autres joueurs.
@@ -9,6 +9,16 @@ construis ta ville, fais tourner l'economie, recherche des technologies, recrute
 2. Ouvre **Roblox Studio**
 3. Menu **File > Open from File...** et selectionne `MiniCityWars.rbxlx`
 4. **F5** pour tester en solo, ou **File > Publish to Roblox** pour jouer a plusieurs
+
+## Nouveautes v16.9 (gros correctif d'affichage)
+
+### Les fenetres vides sont reparees !
+- **C'etait ca le vrai probleme** : le contenu des fenetres (cartes d'ACHETER, 100 commandes admin, DISPOSITION, VOYAGE, INVENTAIRE...) etait rendu DERRIERE le fond des fenetres
+- Avant la v16.8 on le voyait "en transparence", et des que les fenetres sont devenues opaques, le contenu a disparu
+- Le jeu force maintenant le bon mode d'affichage : tout le contenu s'affiche AU-DESSUS des fenetres
+
+### Bouton CHAT supprime
+- Le bouton rond CHAT a gauche a ete retire (et toute la fenetre chat avec)
 
 ## Nouveautes v16.8 (correctifs)
 

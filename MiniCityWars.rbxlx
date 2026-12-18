@@ -5841,6 +5841,7 @@ end)
 <string name="Name">ClientMain</string>
 <ProtectedString name="Source"><![CDATA[
 
+
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -5886,19 +5887,28 @@ local playerGui = player:WaitForChild("PlayerGui")
 local gui = Instance.new("ScreenGui")
 gui.Name = "MiniCityUI"
 gui.ResetOnSpawn = false
+-- V16.9 FIX IMPORTANT : avec le comportement ZIndex "Global", le contenu des
+-- fenetres (cartes, boutons, listes) est rendu DERRIERE le fond de la fenetre
+-- et devient invisible quand la fenetre est opaque. On force le mode "Sibling"
+-- : les enfants s'affichent toujours AU-DESSUS de leur fenetre.
+pcall(function()
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+end)
 gui.Parent = playerGui
 
 -- V16.1 : badge de version (pour verifier qu'on joue a la bonne version)
+do
 local versionLabel = Instance.new("TextLabel")
 versionLabel.Size = UDim2.new(0, 120, 0, 16)
 versionLabel.Position = UDim2.new(1, -126, 1, -20)
 versionLabel.BackgroundTransparency = 0.5
 versionLabel.BackgroundColor3 = Color3.new(0, 0, 0)
-versionLabel.Text = "MiniCityWars v16.8"
+versionLabel.Text = "MiniCityWars v16.9"
 versionLabel.TextColor3 = Color3.fromRGB(160, 220, 255)
 versionLabel.TextSize = 11
 versionLabel.Font = Enum.Font.GothamBold
 versionLabel.Parent = gui
+end
 
 local function makeLabel(parent, text, size, position, props)
 	local label = Instance.new("TextLabel")
@@ -6073,8 +6083,10 @@ local topPaysButton = makeTopButton("PAYS", -54, Color3.fromRGB(40, 160, 70))
 local topTravelButton = makeTopButton("VOYAGE", 56, Color3.fromRGB(50, 110, 200))
 local topSellButton = makeTopButton("VENDRE", 166, Color3.fromRGB(180, 60, 60))
 
+do
 local infoBar = makePanel(gui, UDim2.new(0.5, 0, 0, 30), UDim2.new(0.25, 0, 0, 68))
 local infoLabel = makeLabel(infoBar, "Choisis un batiment dans l'INVENTAIRE, puis ACHETER, et clique sur ta parcelle.", UDim2.new(1, -12, 1, 0), UDim2.new(0, 6, 0, 0))
+end
 
 -- ============ GAUCHE : BOUTONS RONDS (V15) ============
 local leftDefs = {
@@ -6082,7 +6094,6 @@ local leftDefs = {
 	{ "ADMIN", Color3.fromRGB(200, 80, 80) },
 	{ "ALLIANCE", Color3.fromRGB(90, 110, 200) },
 	{ "QUETES", Color3.fromRGB(180, 150, 60) },
-	{ "CHAT", Color3.fromRGB(60, 150, 150) },
 	{ "TROPHEES", Color3.fromRGB(200, 170, 50) },
 	{ "MENU", Color3.fromRGB(80, 90, 110) },
 }
@@ -6115,9 +6126,11 @@ minimapFrame.Size = UDim2.new(1, -16, 1, -26)
 minimapFrame.Position = UDim2.new(0, 8, 0, 22)
 minimapFrame.BackgroundColor3 = Color3.fromRGB(35, 45, 35)
 minimapFrame.BorderSizePixel = 0
+do
 local minimapCorner = Instance.new("UICorner")
 minimapCorner.CornerRadius = UDim.new(0, 6)
 minimapCorner.Parent = minimapFrame
+end
 minimapFrame.Parent = minimapPanel
 
 local function refreshMinimap()
@@ -6252,10 +6265,12 @@ end)
 -- ============ PAGE TOUS LES BATIMENTS (V15) ============
 local inventoryWindow, inventoryClose = makeWindow("TOUS LES BATIMENTS", 500, 400)
 local cardGrid = makeScroll(inventoryWindow, UDim2.new(0, 8, 0, 60), UDim2.new(1, -16, 1, -68))
+do
 local gridLayout = Instance.new("UIGridLayout")
 gridLayout.CellSize = UDim2.new(0, 170, 0, 62)
 gridLayout.CellPadding = UDim2.new(0, 8, 0, 8)
 gridLayout.Parent = cardGrid
+end
 
 local cardButtons = {}
 local cardColors = {
@@ -6378,9 +6393,11 @@ end
 -- ============ V16.5 : FENETRE INVENTAIRE ============
 local invWindow, invClose = makeWindow("INVENTAIRE", 360, 380)
 local invScroll = makeScroll(invWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
+do
 local invLayout = Instance.new("UIListLayout")
 invLayout.Padding = UDim.new(0, 6)
 invLayout.Parent = invScroll
+end
 local invState = { items = {}, silos = 0, aa = 0 }
 local refreshMissileUI = nil
 
@@ -6463,9 +6480,11 @@ EconomyRequest:FireServer("GetInventory")
 -- ============ V16.5 : FENETRE DISPOSITION ============
 local layoutWindow, layoutClose = makeWindow("DISPOSITION", 300, 240)
 local layoutScroll = makeScroll(layoutWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
+do
 local layoutLayout = Instance.new("UIListLayout")
 layoutLayout.Padding = UDim.new(0, 6)
 layoutLayout.Parent = layoutScroll
+end
 makeLabel(layoutScroll, "AMENAGEMENT DE TA VILLE", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
 	TextColor3 = Color3.fromRGB(140, 190, 255),
 	TextXAlignment = Enum.TextXAlignment.Left,
@@ -6499,9 +6518,11 @@ end)
 -- ============ FENETRE MILITAIRE ============
 local militaryWindow, militaryClose = makeWindow("MILITAIRE", 380, 420)
 local militaryScroll = makeScroll(militaryWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
+do
 local militaryLayout = Instance.new("UIListLayout")
 militaryLayout.Padding = UDim.new(0, 8)
 militaryLayout.Parent = militaryScroll
+end
 
 local unitDisplay = { Soldier = "Soldat", Tank = "Tank", Heli = "Helicoptere", Jet = "Jet", Artillery = "Artillerie", Submarine = "Sous-marin", Warship = "Navire de guerre", General = "General", Mercenary = "Mercenaire" }
 local unitOrder = { "Soldier", "Tank", "Heli", "Jet", "Artillery", "Submarine", "Warship", "General", "Mercenary" }
@@ -6561,9 +6582,11 @@ local ammoRow = Instance.new("Frame")
 ammoRow.Size = UDim2.new(1, -6, 0, 34)
 ammoRow.BackgroundColor3 = Color3.fromRGB(50, 45, 35)
 ammoRow.BorderSizePixel = 0
+do
 local ammoCorner = Instance.new("UICorner")
 ammoCorner.CornerRadius = UDim.new(0, 8)
 ammoCorner.Parent = ammoRow
+end
 ammoRow.Parent = militaryScroll
 local ammoLabel = makeLabel(ammoRow, "Munitions : -", UDim2.new(1, -140, 1, -6), UDim2.new(0, 6, 0, 3), {
 	TextXAlignment = Enum.TextXAlignment.Left,
@@ -6601,9 +6624,11 @@ targetBox.Text = ""
 targetBox.TextSize = 13
 targetBox.Font = Enum.Font.Gotham
 targetBox.ClearTextOnFocus = false
+do
 local targetCorner = Instance.new("UICorner")
 targetCorner.CornerRadius = UDim.new(0, 6)
 targetCorner.Parent = targetBox
+end
 targetBox.Parent = militaryScroll
 -- ============ ORDRES DE DEPLACEMENT (V16.6) ============
 makeLabel(militaryScroll, "ORDRES (deplacer tes escouades)", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
@@ -6680,9 +6705,11 @@ end)
 -- ============ FENETRE MENU (classement + code + admin) ============
 local menuWindow, menuClose = makeWindow("MENU", 320, 400)
 local menuScroll = makeScroll(menuWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -40))
+do
 local menuLayout = Instance.new("UIListLayout")
 menuLayout.Padding = UDim.new(0, 10)
 menuLayout.Parent = menuScroll
+end
 
 makeLabel(menuScroll, "CLASSEMENT", UDim2.new(1, -8, 0, 20), UDim2.new(0, 4, 0, 0), {
 	TextColor3 = Color3.fromRGB(255, 220, 120),
@@ -6723,9 +6750,11 @@ codeBox.Text = ""
 codeBox.TextSize = 14
 codeBox.Font = Enum.Font.Gotham
 codeBox.ClearTextOnFocus = false
+do
 local codeCorner = Instance.new("UICorner")
 codeCorner.CornerRadius = UDim.new(0, 6)
 codeCorner.Parent = codeBox
+end
 codeBox.Parent = menuScroll
 local codeButton = makeButton(menuScroll, "UTILISER", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(200, 150, 40))
 codeButton.TextSize = 14
@@ -6782,9 +6811,11 @@ guildBox.TextColor3 = Color3.fromRGB(30, 30, 30)
 guildBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
 guildBox.Size = UDim2.new(1, -8, 0, 24)
 guildBox.Position = UDim2.new(0, 4, 0, 0)
+do
 local guildCorner = Instance.new("UICorner")
 guildCorner.CornerRadius = UDim.new(0, 6)
 guildCorner.Parent = guildBox
+end
 guildBox.Parent = menuScroll
 local guildDefs = {
 	{ "Fonder guilde (5000$)", "GuildCreate", Color3.fromRGB(130, 90, 160) },
@@ -6812,9 +6843,11 @@ payTargetBox.TextColor3 = Color3.fromRGB(30, 30, 30)
 payTargetBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
 payTargetBox.Size = UDim2.new(1, -8, 0, 24)
 payTargetBox.Position = UDim2.new(0, 4, 0, 0)
+do
 local payTargetCorner = Instance.new("UICorner")
 payTargetCorner.CornerRadius = UDim.new(0, 6)
 payTargetCorner.Parent = payTargetBox
+end
 payTargetBox.Parent = menuScroll
 local payAmountBox = Instance.new("TextBox")
 payAmountBox.PlaceholderText = "Montant ($)"
@@ -6824,9 +6857,11 @@ payAmountBox.TextColor3 = Color3.fromRGB(30, 30, 30)
 payAmountBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
 payAmountBox.Size = UDim2.new(1, -8, 0, 24)
 payAmountBox.Position = UDim2.new(0, 4, 0, 0)
+do
 local payAmountCorner = Instance.new("UICorner")
 payAmountCorner.CornerRadius = UDim.new(0, 6)
 payAmountCorner.Parent = payAmountBox
+end
 payAmountBox.Parent = menuScroll
 local payButton = makeButton(menuScroll, "ENVOYER (taxe 10%)", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(70, 130, 100))
 payButton.TextSize = 13
@@ -6843,9 +6878,11 @@ reinforceBox.TextColor3 = Color3.fromRGB(30, 30, 30)
 reinforceBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
 reinforceBox.Size = UDim2.new(1, -8, 0, 24)
 reinforceBox.Position = UDim2.new(0, 4, 0, 0)
+do
 local reinforceCorner = Instance.new("UICorner")
 reinforceCorner.CornerRadius = UDim.new(0, 6)
 reinforceCorner.Parent = reinforceBox
+end
 reinforceBox.Parent = menuScroll
 local reinforceButton = makeButton(menuScroll, "RENFORCER (2000$, 60s)", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(90, 110, 150))
 reinforceButton.TextSize = 13
@@ -6922,9 +6959,11 @@ bidBox.TextColor3 = Color3.fromRGB(30, 30, 30)
 bidBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
 bidBox.Size = UDim2.new(1, -8, 0, 24)
 bidBox.Position = UDim2.new(0, 4, 0, 0)
+do
 local bidCorner = Instance.new("UICorner")
 bidCorner.CornerRadius = UDim.new(0, 6)
 bidCorner.Parent = bidBox
+end
 bidBox.Parent = menuScroll
 local bidButton = makeButton(menuScroll, "ENCHERIR", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(200, 130, 40))
 bidButton.TextSize = 13
@@ -6960,9 +6999,11 @@ giftBox.TextColor3 = Color3.fromRGB(30, 30, 30)
 giftBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
 giftBox.Size = UDim2.new(1, -8, 0, 24)
 giftBox.Position = UDim2.new(0, 4, 0, 0)
+do
 local giftCorner = Instance.new("UICorner")
 giftCorner.CornerRadius = UDim.new(0, 6)
 giftCorner.Parent = giftBox
+end
 giftBox.Parent = menuScroll
 local giftButton = makeButton(menuScroll, "DONNER UN BATIMENT", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(100, 140, 100))
 giftButton.TextSize = 13
@@ -6977,9 +7018,11 @@ voteBox.TextColor3 = Color3.fromRGB(30, 30, 30)
 voteBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
 voteBox.Size = UDim2.new(1, -8, 0, 24)
 voteBox.Position = UDim2.new(0, 4, 0, 0)
+do
 local voteCorner = Instance.new("UICorner")
 voteCorner.CornerRadius = UDim.new(0, 6)
 voteCorner.Parent = voteBox
+end
 voteBox.Parent = menuScroll
 local voteButton = makeButton(menuScroll, "VOTER BANNISSEMENT", UDim2.new(1, -8, 0, 26), UDim2.new(0, 0, 0, 0), Color3.fromRGB(160, 70, 70))
 voteButton.TextSize = 13
@@ -7046,9 +7089,11 @@ researchStat.Changed:Connect(function(value)
 	researchPointsLabel.Text = "Points : " .. value
 end)
 local researchScroll = makeScroll(researchWindow, UDim2.new(0, 8, 0, 58), UDim2.new(1, -16, 1, -66))
+do
 local researchLayout = Instance.new("UIListLayout")
 researchLayout.Padding = UDim.new(0, 8)
 researchLayout.Parent = researchScroll
+end
 
 local upgradeNames = { "IncomeBoost", "ArmyPower", "UnlockTanks", "UnlockHelis", "UnlockJets", "Fortification", "Urbanisme" }
 for _, upgradeName in ipairs(upgradeNames) do
@@ -7095,9 +7140,11 @@ refreshFlagColors = function()
 end
 refreshFlagColors()
 local allianceListFrame = makeScroll(allianceWindow, UDim2.new(0, 8, 0, 80), UDim2.new(1, -16, 1, -88))
+do
 local allianceLayout = Instance.new("UIListLayout")
 allianceLayout.Padding = UDim.new(0, 6)
 allianceLayout.Parent = allianceListFrame
+end
 
 local alliesByName = {}
 local proposalFrom = nil
@@ -7307,68 +7354,6 @@ local compassTargetLabel = makeLabel(gui, "", UDim2.new(0, 150, 0, 14), UDim2.ne
 })
 local compassTarget = nil
 
--- ============ V12 : FENETRE CHAT ============
-local chatWindow, chatClose = makeWindow("CHAT VILLE", 300, 300)
-local chatScroll = makeScroll(chatWindow, UDim2.new(0, 8, 0, 32), UDim2.new(1, -16, 1, -104))
-local chatLayout = Instance.new("UIListLayout")
-chatLayout.Padding = UDim.new(0, 4)
-chatLayout.Parent = chatScroll
-local chatBox = Instance.new("TextBox")
-chatBox.PlaceholderText = "Ton message..."
-chatBox.Text = ""
-chatBox.TextSize = 13
-chatBox.TextColor3 = Color3.fromRGB(30, 30, 30)
-chatBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
-chatBox.Size = UDim2.new(1, -70, 0, 28)
-chatBox.Position = UDim2.new(0, 8, 1, -64)
-local chatCorner = Instance.new("UICorner")
-chatCorner.CornerRadius = UDim.new(0, 6)
-chatCorner.Parent = chatBox
-chatBox.Parent = chatWindow
-local chatSend = makeButton(chatWindow, "ENVOYER", UDim2.new(0, 56, 0, 28), UDim2.new(1, -62, 1, -64), Color3.fromRGB(40, 150, 150))
-chatSend.TextSize = 12
-chatSend.MouseButton1Click:Connect(function()
-	if chatBox.Text ~= "" then
-		ChatRequest:FireServer(chatBox.Text)
-		chatBox.Text = ""
-	end
-end)
-chatBox.FocusLost:Connect(function(enterPressed)
-	if enterPressed and chatBox.Text ~= "" then
-		ChatRequest:FireServer(chatBox.Text)
-		chatBox.Text = ""
-	end
-end)
-local chatCount = 0
-ChatUpdate.OnClientEvent:Connect(function(sender, tag, message)
-	chatCount = chatCount + 1
-	local row = makeLabel(chatScroll, sender .. " : " .. tag .. message, UDim2.new(1, -6, 0, 30), UDim2.new(0, 0, 0, 0), {
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextScaled = false,
-		TextSize = 12,
-		TextWrapped = true,
-		Font = Enum.Font.Gotham,
-	})
-	row.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
-	row.BackgroundTransparency = 0.3
-	if chatCount > 40 then
-		for _, child in ipairs(chatScroll:GetChildren()) do
-			if child:IsA("TextLabel") then
-				child:Destroy()
-				break
-			end
-		end
-	end
-	chatScroll.CanvasPosition = Vector2.new(0, 100000)
-end)
-leftButtons["CHAT"].MouseButton1Click:Connect(function()
-	toggleWindow(chatWindow)
-end)
-chatClose.MouseButton1Click:Connect(function()
-	chatWindow.Visible = false
-	openWindow = nil
-end)
-
 -- ============ V13 : FENETRE TROPHEES & PALMARES ============
 local trophyWindow, trophyClose = makeWindow("TROPHEES & PALMARES", 320, 340)
 local fameLabel = makeLabel(trophyWindow, "Palmares en cours...", UDim2.new(1, -16, 0, 62), UDim2.new(0, 8, 0, 30), {
@@ -7522,9 +7507,11 @@ adminCodeBox.BackgroundColor3 = Color3.fromRGB(230, 230, 220)
 adminCodeBox.Size = UDim2.new(1, -12, 0, 30)
 adminCodeBox.Position = UDim2.new(0, 6, 0, 50)
 adminCodeBox.ZIndex = 11
+do
 local adminCodeCorner = Instance.new("UICorner")
 adminCodeCorner.CornerRadius = UDim.new(0, 6)
 adminCodeCorner.Parent = adminCodeBox
+end
 adminCodeBox.Parent = adminLockedFrame
 local adminCodeButton = makeButton(adminLockedFrame, "VALIDER LE CODE", UDim2.new(1, -12, 0, 30), UDim2.new(0, 6, 0, 86), Color3.fromRGB(200, 130, 40))
 adminCodeButton.ZIndex = 11
@@ -7532,9 +7519,11 @@ adminCodeButton.TextSize = 14
 
 local adminScroll = makeScroll(adminWindow, UDim2.new(0, 8, 0, 34), UDim2.new(1, -16, 1, -42))
 adminScroll.Visible = false
+do
 local adminLayout = Instance.new("UIListLayout")
 adminLayout.Padding = UDim.new(0, 4)
 adminLayout.Parent = adminScroll
+end
 local lastCategory = nil
 for _, cmd in ipairs(adminCommandList) do
 	if cmd[2] ~= lastCategory then
